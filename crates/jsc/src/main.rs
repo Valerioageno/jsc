@@ -1,4 +1,4 @@
-use jsc_lexer::tokenize;
+use jsc_lexer::Lexer;
 
 const SOURCE: &str = r#"
 // Comment
@@ -8,7 +8,9 @@ console.log(i + x);
 "#;
 
 fn main() {
-    for token in tokenize(SOURCE) {
+    let lexer = Lexer::new(SOURCE);
+
+    for token in lexer.tokenize() {
         dbg!(token);
     }
 }

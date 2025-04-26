@@ -1,8 +1,7 @@
 use std::str::Chars;
 
-use crate::{
-    Base, LiteralKind, Token, TokenKind, is_digit, is_id_continue, is_id_start, is_whitespace,
-};
+use crate::token::{Base, LiteralKind, Token, TokenKind};
+use crate::utils::{is_digit, is_id_continue, is_id_start, is_whitespace};
 
 /// Peekable iterator over a char sequence.
 ///
@@ -11,8 +10,6 @@ use crate::{
 pub struct Cursor<'a> {
     len_remaining: usize,
     chars: Chars<'a>,
-    #[allow(dead_code)]
-    prev: char,
 }
 
 const EOF_CHAR: char = '\0';
@@ -22,7 +19,6 @@ impl<'a> Cursor<'a> {
         Self {
             len_remaining: source.len(),
             chars: source.chars(),
-            prev: EOF_CHAR,
         }
     }
     /// Peeks the next symbol from the input stream without consuming it.
