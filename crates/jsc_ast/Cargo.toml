@@ -1,0 +1,9 @@
+[package]
+name = "jsc_ast"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+jsc_atoms = { path = "../jsc_atoms" }
+jsc_common= { path = "../jsc_common" }
+

@@ -1,0 +1,16 @@
+[package]
+name = "jsc_parser"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+jsc_ast = { path = "../jsc_ast" }
+jsc_atoms = { path = "../jsc_atoms" }
+jsc_common = { path = "../jsc_common" }
+
+memchr = "2.7.4"
+unicode-id-start = "1.3.1"
+wide = "0.7.32"
+
+[features]
+nightly = []

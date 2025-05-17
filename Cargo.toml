@@ -1,4 +1,4 @@
 [workspace]
 resolver = "2"
-members = ["crates/jsc"]
+members = ["crates/jsc", "crates/jsc_ast", "crates/jsc_atoms", "crates/jsc_common", "crates/jsc_parser"]
 
