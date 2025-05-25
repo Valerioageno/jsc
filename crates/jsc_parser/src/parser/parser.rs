@@ -13,13 +13,14 @@ pub struct Parser<'a> {
 }
 
 impl<'a> Parser<'a> {
+    /// Create a new parser instance
     pub fn new(source: &'a str) -> Self {
         Self {
             lexer: Lexer::new(source),
         }
     }
 
-    /// Parse the whole program
+    /// Parse the whole program and return the AST
     pub fn parse(&mut self) -> Result<Program> {
         let span_start = self.current_span().lo;
         let body = self.parse_module_items()?;

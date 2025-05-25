@@ -60,6 +60,8 @@ dependencies = [
 name = "jsc"
 version = "0.1.0"
 dependencies = [
+ "jsc_ast",
+ "jsc_codegen_llvm",
  "jsc_parser",
 ]
 
@@ -76,6 +78,13 @@ name = "jsc_atoms"
 version = "0.1.0"
 dependencies = [
  "hstr",
+]
+
+[[package]]
+name = "jsc_codegen_llvm"
+version = "0.1.0"
+dependencies = [
+ "jsc_ast",
 ]
 
 [[package]]

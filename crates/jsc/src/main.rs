@@ -1,3 +1,5 @@
+use jsc_ast::AstVisitor;
+use jsc_codegen_llvm::MyVisitor;
 use jsc_parser::Parser;
 
 const SOURCE: &str = r#"
@@ -11,11 +13,15 @@ fn main() {
     let mut parser = Parser::new(SOURCE);
 
     match parser.parse() {
-        Ok(program) => {
-            dbg!(program);
+        Ok(ast) => {
+            let mut codegen = MyVisitor {};
+            codegen.visit_program(&ast);
             std::process::exit(0);
         }
         Err(err) => {
+            // TODO: deal here with the errors
+            // Allow the Result type to return a collection
+            // of errors
             eprintln!("Error: {:?}", err);
             std::process::exit(1);
         }
