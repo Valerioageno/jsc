@@ -1,0 +1,25 @@
+# ARGs obtained from the compose.yml file
+ARG BASE_OS=bookworm
+ARG RUST_VERSION=1.87
+ARG LLVM_VERSION=19
+
+FROM rust:${RUST_VERSION}-${BASE_OS}
+
+
+# Download LLVM dependencies
+RUN ["bash", "-c", "apt-get update && apt-get install -y wget software-properties-common"]
+
+# Download LLVM packages suite
+RUN ["bash", "-c", "wget https://apt.llvm.org/llvm.sh &&\
+chmod +x llvm.sh && \
+./llvm.sh ${LLVM_VERSION} all"]
+
+## Copy project files into the container (excepted files/dir declared in .dockerignore) to /jsc directory
+
+WORKDIR /jsc
+COPY . .
+
+## Compile and add the directory with compiled binaries to the PATH for direct access
+RUN ["cargo", "build"]
+ENV PATH=/jsc/target/debug:$PATH
+

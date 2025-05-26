@@ -5,5 +5,4 @@ edition = "2024"
 
 [dependencies]
 jsc_ast = { path = "../jsc_ast" }
-jsc_codegen_llvm = { path = "../jsc_codegen_llvm" }
 jsc_parser = { path = "../jsc_parser" }

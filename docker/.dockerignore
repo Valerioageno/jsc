@@ -1,0 +1,7 @@
+# git
+.git
+.gitignore
+
+# docker
+docker/*
+

@@ -1,5 +1,3 @@
-use jsc_ast::AstVisitor;
-use jsc_codegen_llvm::MyVisitor;
 use jsc_parser::Parser;
 
 const SOURCE: &str = r#"
@@ -14,8 +12,7 @@ fn main() {
 
     match parser.parse() {
         Ok(ast) => {
-            let mut codegen = MyVisitor {};
-            codegen.visit_program(&ast);
+            dbg!(ast);
             std::process::exit(0);
         }
         Err(err) => {
