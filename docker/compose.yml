@@ -9,7 +9,6 @@ services:
       args:
         RUST_VERSION: 1.87 # if change, think to update the default ARGs in Dockerfile
         BASE_OS: bookworm # if change, think to update the default ARGs in Dockerfile
-        LLVM_VERSION: 20 # if change, think to update the default ARGs in Dockerfile
     image: jsc-source-image
     volumes: # mount the project into a volume but the target/ directory won't sync from container to host
       - ..:/jsc
