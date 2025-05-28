@@ -1,10 +1,11 @@
 # ARGs obtained from the compose.yml file
 ARG BASE_OS=bookworm
 ARG RUST_VERSION=1.87
-ARG LLVM_VERSION=19
+ARG LLVM_VERSION=20
 
 FROM rust:${RUST_VERSION}-${BASE_OS}
 
+RUN ["rustup", "default", "stable"]
 
 # Download LLVM dependencies
 RUN ["bash", "-c", "apt-get update && apt-get install -y wget software-properties-common"]
