@@ -1,5 +1,7 @@
 # JSC - The Javascript Compiler
 
+![CI workflow](https://github.com/Valerioageno/jsc/actions/workflows/CI.yml/badge.svg)
+
 ## Dev Environment
 
 ```bash
