@@ -1,3 +1,6 @@
 /target
 
 llvm.sh
+
+# Debug artifacts
+/emit

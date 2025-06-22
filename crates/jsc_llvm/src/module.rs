@@ -4,7 +4,7 @@ use crate::type_::Type;
 use llvm_sys::core::{
     LLVMAddFunction, LLVMAppendBasicBlockInContext, LLVMContextCreate, LLVMContextDispose,
     LLVMDisposeModule, LLVMDoubleTypeInContext, LLVMDumpModule, LLVMFunctionType,
-    LLVMInt32TypeInContext, LLVMModuleCreateWithNameInContext,
+    LLVMInt32TypeInContext, LLVMModuleCreateWithNameInContext, LLVMPrintModuleToString,
 };
 
 use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef};
@@ -44,6 +44,15 @@ impl<'llvm> Module {
         };
 
         BasicBlock::new(block)
+    }
+
+    pub fn print(&self) -> String {
+        unsafe {
+            let str_ptr = LLVMPrintModuleToString(self.module);
+            std::ffi::CStr::from_ptr(str_ptr)
+                .to_string_lossy()
+                .into_owned()
+        }
     }
 
     /// Add a function with the given `name` and `fn_type` to the module and return a value

@@ -8,7 +8,9 @@ name = "jsc"
 path = "src/lib.rs"
 
 [dependencies]
-jsc_ast = { path = "../jsc_ast" }
-jsc_parser = { path = "../jsc_parser" }
-jsc_llvm = { path = "../jsc_llvm" }
+chrono = "0.4.41"
 clap = {version = "4.5.39", features = ["derive"]}
+
+jsc_ast = { path = "../jsc_ast" }
+jsc_llvm = { path = "../jsc_llvm" }
+jsc_parser = { path = "../jsc_parser" }

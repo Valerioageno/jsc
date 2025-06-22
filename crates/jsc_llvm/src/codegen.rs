@@ -21,6 +21,10 @@ impl<'llvm> CodeGen<'llvm> {
         self.module.dump();
     }
 
+    pub fn print_module(&self) -> String {
+        self.module.print()
+    }
+
     pub fn compile_ast(&self, program: &Program) {
         _ = program.visit(self).expect("Failed to compile AST");
         self.dump_module();

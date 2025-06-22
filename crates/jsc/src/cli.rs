@@ -4,7 +4,11 @@ use clap::{Parser, Subcommand};
 #[derive(Subcommand, Debug)]
 enum Command {
     /// Run the REPL (Read-Eval-Print Loop)
-    Repl { output: Option<String> },
+    Repl {
+        output: Option<String>,
+        #[arg(short, long)]
+        emit: Option<bool>,
+    },
 }
 
 #[derive(Parser, Debug)]
@@ -17,11 +21,14 @@ struct Cli {
 pub fn run_cli() {
     let Cli { commands } = Cli::parse();
 
-    let commands = commands.unwrap_or(Command::Repl { output: None });
+    let commands = commands.unwrap_or(Command::Repl {
+        output: None,
+        emit: None,
+    });
 
     match commands {
-        Command::Repl { output } => {
-            run_repl(output.unwrap_or_default().into());
+        Command::Repl { output, emit } => {
+            run_repl(output.unwrap_or_default().into(), emit.unwrap_or(false));
         }
     }
 
