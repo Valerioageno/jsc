@@ -20,6 +20,8 @@ chmod +x llvm.sh && \
 
 RUN ["rustup", "component", "add", "clippy"]
 
+RUN ["rustup", "component", "add", "rustfmt"]
+
 WORKDIR /jsc
 COPY . .
 

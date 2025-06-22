@@ -23,8 +23,20 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+      - name: Build and Run Docker Compose
+        run: |
+          docker compose -f docker/compose.yml up --build -d
 
-      - run: cargo fmt --all -- --check
-      - run: cargo clippy -- -D warnings
+      - name: Check if the container is running
+        run: |
+          docker ps --filter "name=jsc-source-container" --format "table {{.Names}}\t{{.Status}}"
+          if ! docker ps --filter "name=jsc-source-container" --format "{{.Status}}" | grep -q "Up"; then
+            echo "Error: Container 'jsc-source-container' is not running."
+            exit 1
+          fi
+
+      - name: Run format
+        run: docker exec jsc-source-container cargo fmt --all -- --check
+
+      - name: Run clippy
+        run: docker exec jsc-source-container cargo clippy -- -D warnings
