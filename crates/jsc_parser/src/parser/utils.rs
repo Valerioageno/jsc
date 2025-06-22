@@ -6,12 +6,10 @@ use jsc_common::Span;
 /// Convert a token value to an identifier
 pub fn token_value_to_ident(token: &Token, span: Span) -> Ident {
     match &token.value {
-        TokenValue::Str { value, .. } | TokenValue::Word(value) => {
-            return Ident {
-                span,
-                sym: value.clone(),
-            };
-        }
+        TokenValue::Str { value, .. } | TokenValue::Word(value) => Ident {
+            span,
+            sym: value.clone(),
+        },
         _ => {
             // Default to empty identifier if token is not a string
             Ident {

@@ -1,0 +1,75 @@
+use crate::basic_block::BasicBlock;
+use crate::module::Module;
+use crate::type_::Type;
+use crate::value::Value;
+use llvm_sys::core::{
+    LLVMBuildAlloca, LLVMBuildFAdd, LLVMBuildRet, LLVMBuildStore, LLVMCreateBuilderInContext,
+    LLVMDisposeBuilder, LLVMPositionBuilderAtEnd,
+};
+use llvm_sys::prelude::LLVMBuilderRef;
+use std::marker::PhantomData;
+
+// TODO: Create c_str macro
+
+/// Wrapper for a LLVM IR Builder.
+/// Source: https://llvm.org/doxygen/classllvm_1_1IRBuilderBase.html
+pub struct Builder<'llvm> {
+    builder: LLVMBuilderRef,
+    _ctx: PhantomData<&'llvm ()>,
+}
+
+impl<'llvm> Builder<'llvm> {
+    /// Position the IR Builder at the end of the given Basic Block.
+    pub fn pos_at_end(&self, bb: BasicBlock<'llvm>) {
+        unsafe {
+            LLVMPositionBuilderAtEnd(self.builder, bb.value_ref());
+        }
+    }
+    /// Emit a [ret](https://llvm.org/docs/LangRef.html#ret-instruction) instruction.
+    pub fn ret(&self, ret: Value<'llvm>) {
+        unsafe { LLVMBuildRet(self.builder, ret.value_ref()) };
+    }
+
+    pub fn store(&self, ty: Type, value: Value<'llvm>) -> Value<'llvm> {
+        let assign = self.alloca(ty);
+        let value_ref =
+            unsafe { LLVMBuildStore(self.builder, value.value_ref(), assign.value_ref()) };
+
+        Value::new(value_ref)
+    }
+
+    fn alloca(&self, ty: Type) -> Value<'llvm> {
+        let value =
+            unsafe { LLVMBuildAlloca(self.builder, ty.value_ref(), c"my_var_name".as_ptr()) };
+        Value::new(value)
+    }
+    /// Emit a [fadd](https://llvm.org/docs/LangRef.html#fadd-instruction) instruction.
+    pub fn fadd(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {
+        let value = unsafe {
+            LLVMBuildFAdd(
+                self.builder,
+                lhs.value_ref(),
+                rhs.value_ref(),
+                c"fadd".as_ptr(),
+            )
+        };
+        Value::new(value)
+    }
+}
+
+impl Drop for Builder<'_> {
+    fn drop(&mut self) {
+        unsafe { LLVMDisposeBuilder(self.builder) }
+    }
+}
+
+impl<'llvm> From<&'llvm Module> for Builder<'llvm> {
+    fn from(module: &'llvm Module) -> Self {
+        let builder = unsafe { LLVMCreateBuilderInContext(module.ctx) };
+
+        Builder {
+            builder,
+            _ctx: PhantomData,
+        }
+    }
+}

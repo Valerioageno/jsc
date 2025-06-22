@@ -1,0 +1,32 @@
+use crate::value::Value;
+use std::ops::Deref;
+
+use llvm_sys::prelude::LLVMValueRef;
+
+#[derive(Copy, Clone)]
+#[repr(transparent)]
+pub struct FnValue<'llvm>(Value<'llvm>);
+
+impl<'llvm> Deref for FnValue<'llvm> {
+    type Target = Value<'llvm>;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl<'llvm> FnValue<'llvm> {
+    /// Create a new FnValue instance.
+    pub(super) fn new(value_ref: LLVMValueRef) -> Self {
+        let value = Value::new(value_ref);
+
+        Self(value)
+    }
+
+    pub fn value(self) -> Value<'llvm> {
+        self.0
+    }
+
+    pub fn value_ref(self) -> LLVMValueRef {
+        self.0.value_ref()
+    }
+}

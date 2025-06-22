@@ -1,0 +1,45 @@
+use crate::value::Value;
+use llvm_sys::core::{LLVMConstInt, LLVMConstReal, LLVMDumpType};
+use llvm_sys::prelude::LLVMTypeRef;
+use std::marker::PhantomData;
+
+/// Wrapper for a LLVM Type Reference.
+///
+/// The instances of the Type class are immutable: once they are created, they are never changed.
+/// Also note that only one instance of a particular type is ever created.
+/// Thus seeing if two types are equal is a matter of doing a trivial pointer comparison.
+/// To enforce that no two equal instances are created,
+/// Type instances can only be created via static factory methods in class
+/// Type and in derived classes. Once allocated, Types are never free'd.
+///
+/// Source: https://llvm.org/doxygen/classllvm_1_1Type.html#details
+#[derive(Copy, Clone)]
+#[repr(transparent)]
+pub struct Type<'llvm>(LLVMTypeRef, PhantomData<&'llvm ()>);
+
+impl<'llvm> Type<'llvm> {
+    /// Create a new LLVM Type
+    pub fn new(type_ref: LLVMTypeRef) -> Self {
+        Self(type_ref, PhantomData)
+    }
+
+    /// Dump the LLVM Type to stdout.
+    pub fn dump(&self) {
+        unsafe { LLVMDumpType(self.0) };
+    }
+
+    pub fn value_ref(self) -> LLVMTypeRef {
+        self.0
+    }
+
+    /// Get a value reference representing the const `f64` value.
+    pub fn const_f64(self, n: f64) -> Value<'llvm> {
+        let value_ref = unsafe { LLVMConstReal(self.0, n) };
+        Value::new(value_ref)
+    }
+
+    pub fn const_i32(self, n: u64) -> Value<'llvm> {
+        let value_ref = unsafe { LLVMConstInt(self.0, n, 0) }; // Assuming i32 is represented as a float
+        Value::new(value_ref)
+    }
+}

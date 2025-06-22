@@ -206,6 +206,7 @@ pub enum TokenType {
 
     // Special tokens
     Shebang = 190,
+    #[allow(clippy::upper_case_acronyms)]
     EOF = 191,
     Invalid = 192,
 }

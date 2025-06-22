@@ -1,0 +1,104 @@
+use crate::builder::Builder;
+use crate::module::Module;
+use crate::value::Value;
+
+use jsc_ast::{AstVisitor, Ident, Program, Stmt};
+
+type CodegenResult<T> = Result<T, String>;
+
+pub struct CodeGen<'llvm> {
+    module: &'llvm Module,
+    builder: Builder<'llvm>,
+}
+
+impl<'llvm> CodeGen<'llvm> {
+    pub fn new(module: &'llvm Module) -> Self {
+        let builder = Builder::from(module);
+        CodeGen { module, builder }
+    }
+
+    pub fn dump_module(&self) {
+        self.module.dump();
+    }
+
+    pub fn compile_ast(&self, program: &Program) {
+        _ = program.visit(self).expect("Failed to compile AST");
+        self.dump_module();
+    }
+}
+
+impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>> for CodeGen<'llvm> {
+    fn visit_program(&self, program: &'ast Program) -> CodegenResult<Value<'llvm>> {
+        let type_i32 = self.module.type_i32();
+        // In order to keep the program simple as a script the whole program is a basic block.
+        let main_function = self.module.add_fn(type_i32);
+        let main_block = self.module.append_basic_block(main_function);
+        self.builder.pos_at_end(main_block);
+
+        // Program accepts only one statement for now.
+        let value = self.visit_stmt(&program.body[0]);
+
+        self.builder.ret(type_i32.const_i32(0));
+
+        value
+    }
+
+    fn visit_stmt(&self, stmt: &'ast Stmt) -> CodegenResult<Value<'llvm>> {
+        match stmt {
+            Stmt::Expr(expr) => self.visit_expr(expr.expr.as_ref()),
+            Stmt::Decl(decl) => self.visit_decl(decl),
+        }
+    }
+
+    fn visit_decl(&self, decl: &'ast jsc_ast::Decl) -> CodegenResult<Value<'llvm>> {
+        match decl {
+            jsc_ast::Decl::Var(var_decl) => self.visit_pat(&var_decl.decls[0].name),
+        }
+    }
+
+    fn visit_pat(&self, pat: &'ast jsc_ast::Pat) -> CodegenResult<Value<'llvm>> {
+        match pat {
+            jsc_ast::Pat::Ident(binding_ident) => self.visit_ident(&binding_ident.id),
+            jsc_ast::Pat::Assign(assign) => {
+                //let left = self.visit_pat(&assign.left)?;
+                let right = self.visit_expr(&assign.right)?;
+                let value = self.builder.store(self.module.type_f64(), right);
+                Ok(value)
+            }
+        }
+    }
+
+    fn visit_ident(&self, _ident: &'ast Ident) -> CodegenResult<Value<'llvm>> {
+        todo!("visit_ident not implemented yet")
+    }
+
+    fn visit_expr(&self, expr: &'ast jsc_ast::Expr) -> CodegenResult<Value<'llvm>> {
+        match expr {
+            jsc_ast::Expr::Bin(expr) => {
+                let left = self.visit_expr(&expr.left)?;
+                let right = self.visit_expr(&expr.right)?;
+                match expr.op {
+                    jsc_ast::BinaryOp::Add => {
+                        let value = self.builder.fadd(left, right);
+                        Ok(value)
+                    }
+                    _ => {
+                        todo!(
+                            "visit_expr not implemented for this binary operation {:?}",
+                            expr.op
+                        );
+                    }
+                }
+            }
+            jsc_ast::Expr::Lit(value) => match value {
+                jsc_ast::Lit::Num(num) => Ok(self.module.type_f64().const_f64(num.value)),
+            },
+            _ => {
+                todo!(
+                    "visit_expr not implemented for this type of expression {:?}",
+                    expr
+                );
+            }
+        }
+    }
+}

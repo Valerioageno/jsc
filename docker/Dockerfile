@@ -18,6 +18,8 @@ chmod +x llvm.sh && \
 
 ## Copy project files into the container (excepted files/dir declared in .dockerignore) to /jsc directory
 
+RUN ["rustup", "component", "add", "clippy"]
+
 WORKDIR /jsc
 COPY . .
 

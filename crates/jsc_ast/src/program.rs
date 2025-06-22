@@ -10,6 +10,15 @@ pub struct Program {
 }
 
 impl Program {
+    pub fn visit<'ast, V: crate::AstVisitor<'ast, ReturnType>, ReturnType>(
+        &'ast self,
+        visitor: &V,
+    ) -> ReturnType {
+        visitor.visit_program(self)
+    }
+}
+
+impl Program {
     pub fn new(span: Span, body: Vec<Stmt>) -> Self {
         Self { span, body }
     }

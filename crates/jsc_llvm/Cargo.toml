@@ -1,0 +1,8 @@
+[package]
+name = "jsc_llvm"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+jsc_ast = { path = "../jsc_ast" }
+llvm-sys = "201.0.0" 
