@@ -9,7 +9,7 @@ RUN ["rustup", "default", "stable"]
 RUN ["echo", "Using Rust version: $(rustc --version)"]
 
 # Download LLVM dependencies
-RUN ["bash", "-c", "apt-get update && apt-get install -y wget software-properties-common"]
+RUN ["bash", "-c", "apt-get update && apt-get install -y wget software-properties-common vim"]
 
 # Download LLVM packages suite
 RUN wget "https://apt.llvm.org/llvm.sh" && \
