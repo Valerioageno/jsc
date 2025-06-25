@@ -14,8 +14,6 @@ RUN ["echo", "Using Rust version: $(rustc --version)"]
 
 RUN ["/bin/bash", "-c", "apt-get update && apt-get install -y wget software-properties-common vim"]
 
-# TODO: add `ll` alias to `ls -l`
-
 # Download LLVM packages suite
 RUN wget "https://apt.llvm.org/llvm.sh" && \
 chmod +x llvm.sh && \
@@ -24,6 +22,11 @@ chmod +x llvm.sh && \
 RUN ["rustup", "component", "add", "clippy"]
 
 RUN ["rustup", "component", "add", "rustfmt"]
+
+
+# Commont aliases for convenience
+RUN echo "alias ll='ls -l'" >> ~/.bashrc
+RUN echo "alias lld='ld.lld-20'" >> ~/.bashrc
 
 WORKDIR /jsc
 COPY . .
