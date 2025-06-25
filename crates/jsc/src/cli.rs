@@ -23,7 +23,7 @@ pub fn run_cli() {
 
     let commands = commands.unwrap_or(Command::Repl {
         output: None,
-        emit: None,
+        emit: Some(true),
     });
 
     match commands {

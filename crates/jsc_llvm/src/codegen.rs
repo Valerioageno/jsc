@@ -1,6 +1,9 @@
 use crate::builder::Builder;
+use crate::memory_buffer::MemoryBuffer;
 use crate::module::Module;
+use crate::target_machine::TargetMachine;
 use crate::value::Value;
+use llvm_sys::target_machine::{LLVMCodeGenFileType, LLVMTargetMachineEmitToMemoryBuffer};
 
 use jsc_ast::{AstVisitor, Ident, Program, Stmt};
 
@@ -28,6 +31,30 @@ impl<'llvm> CodeGen<'llvm> {
     pub fn compile_ast(&self, program: &Program) {
         _ = program.visit(self).expect("Failed to compile AST");
         self.dump_module();
+    }
+
+    /// Compile the current module to an object file and write it to the provided `buffer`.
+    pub fn compile_to_obj(&self, buffer: &mut MemoryBuffer, target: TargetMachine) {
+        unsafe {
+            self.module.set_target(target.triple().clone());
+
+            self.module.dump();
+
+            let mut err_msg = std::ptr::null_mut();
+
+            let res = LLVMTargetMachineEmitToMemoryBuffer(
+                target.value_ref(),
+                self.module.value_ref(),
+                LLVMCodeGenFileType::LLVMObjectFile,
+                &mut err_msg,
+                &mut *buffer.value_ref(),
+            );
+            if res != 0 {
+                todo!("Error during compilation to object file");
+            }
+
+            println!(">>> Size of object file: {}", buffer.bytes().len());
+        }
     }
 }
 

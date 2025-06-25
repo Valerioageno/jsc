@@ -1,3 +1,5 @@
+use std::ffi::CString;
+
 use crate::basic_block::BasicBlock;
 use crate::fn_value::FnValue;
 use crate::type_::Type;
@@ -5,6 +7,7 @@ use llvm_sys::core::{
     LLVMAddFunction, LLVMAppendBasicBlockInContext, LLVMContextCreate, LLVMContextDispose,
     LLVMDisposeModule, LLVMDoubleTypeInContext, LLVMDumpModule, LLVMFunctionType,
     LLVMInt32TypeInContext, LLVMModuleCreateWithNameInContext, LLVMPrintModuleToString,
+    LLVMSetTarget,
 };
 
 use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef};
@@ -36,6 +39,7 @@ impl<'llvm> Module {
 
         Module { ctx, module }
     }
+
     /// Append a Basic Block to the end of the function referenced by the value reference
     /// `fn_value`.
     pub fn append_basic_block(&'llvm self, fn_value: FnValue<'llvm>) -> BasicBlock<'llvm> {
@@ -77,6 +81,16 @@ impl<'llvm> Module {
         FnValue::new(value_ref)
     }
 
+    /// Set the target triple for the module.
+    ///
+    /// Setting the target in the module allows the LLD
+    /// to correctly generate code for the specified target architecture.
+    pub fn set_target(&self, target: CString) {
+        unsafe {
+            LLVMSetTarget(self.module, target.as_ptr());
+        }
+    }
+
     /// Get a type reference representing a `f64` float.
     pub fn type_f64(&self) -> Type<'llvm> {
         let type_ref = unsafe { LLVMDoubleTypeInContext(self.ctx) };
@@ -91,6 +105,11 @@ impl<'llvm> Module {
     /// Dump LLVM IR emitted into the Module to stdout.
     pub fn dump(&self) {
         unsafe { LLVMDumpModule(self.module) };
+    }
+
+    /// Get the raw LLVM module reference.
+    pub fn value_ref(&self) -> LLVMModuleRef {
+        self.module
     }
 }
 
