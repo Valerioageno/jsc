@@ -74,7 +74,7 @@ impl<'llvm> Module {
             LLVMAddFunction(
                 self.module,
                 // TODO: support custom function declarations
-                c"main_function".as_ptr(),
+                c"main".as_ptr(),
                 fn_type,
             )
         };
