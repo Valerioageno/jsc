@@ -1,0 +1,11 @@
+[workspace]
+resolver = "2"
+members = ["jsc_runtime"]
+
+[profile.release]
+panic = "abort"
+[profile.dev]
+panic = "abort"
+
+
+

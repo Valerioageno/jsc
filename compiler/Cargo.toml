@@ -1,0 +1,4 @@
+[workspace]
+resolver = "2"
+members = ["jsc", "jsc_ast", "jsc_atoms", "jsc_common", "jsc_llvm", "jsc_parser"]
+
