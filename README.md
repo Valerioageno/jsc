@@ -11,3 +11,5 @@ docker compose -f docker/compose.yml up --build -d
 ```bash
 docker exec -it jsc-source-container /bin/bash
 ```
+
+The main scripts are aliased in the container and are available by just running `run`, `build` or `clean`
