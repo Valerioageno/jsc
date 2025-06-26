@@ -1,2 +1,2 @@
 #!/bin/bash
-cd /jsc/runtime/jsc_runtime && cargo rustc --release -- --emit=obj && cd /jsc/compiler && cargo run
+cd /jsc/runtime/jsc_runtime && cargo rustc --release -- --emit=obj && cd /jsc && cargo run
