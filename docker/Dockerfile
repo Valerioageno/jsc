@@ -18,9 +18,9 @@ WORKDIR /opt/llvm-project/build
 
 # Configure and build LLD as shared libraries
 RUN cmake -G Ninja ../llvm \
-    -DLLVM_ENABLE_PROJECTS="llvm;lld" \
+    -DLLVM_ENABLE_PROJECTS="lld" \
     -DCMAKE_BUILD_TYPE=Release \
-    -DBUILD_SHARED_LIBS=ON && \
+    -DBUILD_SHARED_LIBS=OFF && \
     ninja lld lldELF lldCOFF lldMachO && \
     ninja install
 
@@ -30,6 +30,11 @@ ENV PATH="/usr/local/bin:${PATH}"
 # Print installed libraries and tools (for debugging)
 RUN ls -lh /usr/local/lib/liblld* && \
 ls -lh /usr/local/bin/llvm* /usr/local/bin/lld*
+
+# Download LLVM built
+RUN wget "https://apt.llvm.org/llvm.sh" && \
+chmod +x llvm.sh && \
+./llvm.sh 20 all
 
 # Keeping the rest of the installations after LLVM to improve build caching
 RUN ["rustup", "default", "stable"]
@@ -46,6 +51,10 @@ echo \"alias run='~/../jsc/scripts/run.sh'\" >> ~/.bashrc && \
 echo \"alias build='~/../jsc/scripts/build.sh'\" >> ~/.bashrc && \
 echo \"alias clean='~/../jsc/scripts/clean.sh'\" >> ~/.bashrc && \
 source ~/.bashrc"
+
+# llvm_sys crate require to set the correct prefix in order to 
+# load the right `llvm-config` bin
+ENV LLVM_SYS_201_PREFIX  "/lib/llvm-20"
 
 WORKDIR /jsc
 COPY . .
