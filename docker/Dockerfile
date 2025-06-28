@@ -57,6 +57,7 @@ source ~/.bashrc"
 # llvm_sys crate require to set the correct prefix in order to 
 # load the right `llvm-config` bin
 ENV LLVM_SYS_201_PREFIX="/usr/local/llvm-shared"
+ENV LD_LIBRARY_PATH=/usr/local/llvm-shared/lib:$LD_LIBRARY_PATH
 
 WORKDIR /jsc
 COPY . .
