@@ -1,0 +1,12 @@
+# Use the base image from the registry (or local build for testing)
+FROM ghcr.io/<OWNER>/jsc-llvm-lld:20.1.0
+
+RUN ["/bin/bash", "-c", "apt-get update && apt-get install -y wget software-properties-common vim"]
+
+# Set up project source (use a build context or mount for dev)
+WORKDIR /jsc
+COPY . .
+
+RUN ["/bin/bash", "-c", "./scripts/build.sh"]
+ENV PATH=/jsc/target/debug:$PATH
+

@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/Valerioageno/jsc-llvm-lld:20.1.0 # use your pushed base image
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check required libraries
+        run: |
+          test -f /usr/local/llvm-shared/lib/libLLVM-20.so
+          test -f /usr/local/lld-static/lib/liblldELF.a
+          echo "Required LLVM and LLD libraries are present."
+
+      - name: Set environment for build
+        run: |
+          echo "LD_LIBRARY_PATH=/usr/local/llvm-shared/lib" >> $GITHUB_ENV
+          echo "LLVM_SYS_201_PREFIX=/usr/local/llvm-shared" >> $GITHUB_ENV
+
+      - name: Build JSC
+        run: ./scripts/build.sh
+
+      - name: Run tests
+        run: cargo test
