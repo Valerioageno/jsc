@@ -1,0 +1,7 @@
+[package]
+name = "jsc_linker"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+jsc_lld = { path = "../jsc_lld" }

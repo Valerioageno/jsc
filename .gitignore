@@ -5,3 +5,9 @@ llvm.sh
 
 # Debug artifacts
 /emit
+
+# Compilation output
+/dist
+
+# Runtime
+**/jsc_runtime.o

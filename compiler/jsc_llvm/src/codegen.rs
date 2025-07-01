@@ -38,8 +38,6 @@ impl<'llvm> CodeGen<'llvm> {
         unsafe {
             self.module.set_target(target.triple().clone());
 
-            self.module.dump();
-
             let mut err_msg = std::ptr::null_mut();
 
             let res = LLVMTargetMachineEmitToMemoryBuffer(

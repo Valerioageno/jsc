@@ -191,6 +191,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b"
 
 [[package]]
+name = "glob"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a8d1add55171497b4705a648c6b583acafb01d58050a51727785f0b2c8e0a2b2"
+
+[[package]]
 name = "hashbrown"
 version = "0.14.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -266,7 +272,9 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "clap",
+ "glob",
  "jsc_ast",
+ "jsc_linker",
  "jsc_llvm",
  "jsc_parser",
 ]
@@ -289,6 +297,20 @@ dependencies = [
 [[package]]
 name = "jsc_common"
 version = "0.1.0"
+
+[[package]]
+name = "jsc_linker"
+version = "0.1.0"
+dependencies = [
+ "jsc_lld",
+]
+
+[[package]]
+name = "jsc_lld"
+version = "0.1.0"
+dependencies = [
+ "cc",
+]
 
 [[package]]
 name = "jsc_llvm"

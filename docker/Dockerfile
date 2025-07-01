@@ -39,6 +39,12 @@ ENV PATH="/usr/local/llvm-shared/bin:/usr/local/lld-static/bin:${PATH}"
 RUN ls -lh /usr/local/lld-static/lib/liblld* && \
     ls -lh /usr/local/llvm-shared/lib/libLLVM*so*
 
+# Build header files
+WORKDIR /opt/llvm-project/llvm
+RUN ["mkdir", "build"]
+WORKDIR /opt/llvm-project/llvm/build
+RUN cmake .. -DCMAKE_BUILD_TYPE=Release
+
 RUN ["rustup", "default", "stable"]
 RUN ["echo", "Using Rust version: $(rustc --version)"]
 RUN ["rustup", "component", "add", "clippy"]
@@ -62,6 +68,6 @@ ENV LD_LIBRARY_PATH=/usr/local/llvm-shared/lib:$LD_LIBRARY_PATH
 WORKDIR /jsc
 COPY . .
 
-RUN ["/bin/bash", "-c", "./scripts/build.sh"]
+#RUN ["/bin/bash", "-c", "./scripts/build.sh"]
 ENV PATH=/jsc/target/debug:$PATH
 

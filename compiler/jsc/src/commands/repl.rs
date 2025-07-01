@@ -8,6 +8,8 @@ use std::io;
 use std::io::Write;
 use std::path::PathBuf;
 
+use crate::compile::Compiler;
+
 #[macro_export]
 /// Log a message in the terminal using the custom REPL formatter.
 macro_rules! repl_print {
@@ -16,12 +18,13 @@ macro_rules! repl_print {
     }};
 }
 
-#[derive(Default, Debug, Clone)]
+#[derive(Default, Debug, Clone, PartialEq)]
 pub enum ReplOutput {
     Ast,
-    #[default]
     Obj,
     LlvmIr,
+    #[default]
+    Exe,
 }
 
 impl From<String> for ReplOutput {
@@ -29,6 +32,7 @@ impl From<String> for ReplOutput {
         match s.to_lowercase().as_str() {
             "ast" => ReplOutput::Ast,
             "llvm" | "llvm-ir" => ReplOutput::LlvmIr,
+            "obj" => ReplOutput::Obj,
             _ => ReplOutput::default(),
         }
     }
@@ -73,6 +77,13 @@ pub fn run_repl(output: ReplOutput, emit: bool) {
                     // Never print the object file in the REPL, only emit it to a file.
                     parse_program_to_obj(&multiline_input, true);
                 }
+                ReplOutput::Exe => {
+                    let mut compiler = Compiler::default();
+                    compiler.set_source(&multiline_input);
+                    if let Err(e) = compiler.compile() {
+                        repl_print!("{e:?}\n");
+                    }
+                }
             }
             multiline_input.clear();
             continue;
@@ -96,7 +107,7 @@ fn emit_file(value: &[u8], output: ReplOutput) {
     let file_name = match output {
         ReplOutput::Ast => PathBuf::from(format!("emit/{now}.txt")),
         ReplOutput::LlvmIr => PathBuf::from(format!("emit/{now}.ll")),
-        ReplOutput::Obj => PathBuf::from(format!("emit/{now}.o")),
+        _ => PathBuf::from(format!("emit/{now}.o")),
     };
 
     if let Err(e) = std::fs::write(&file_name, value) {
@@ -106,7 +117,12 @@ fn emit_file(value: &[u8], output: ReplOutput) {
             e
         );
     } else {
-        repl_print!("Output written to: {}\n", file_name.to_string_lossy());
+        let file = file_name.to_string_lossy();
+        repl_print!("Output written to: {}\n", &file);
+
+        //if output == ReplOutput::Obj {
+        //_ = link_elf(&file);
+        //}
     }
 }
 
@@ -117,7 +133,7 @@ fn parse_program_to_ast(input: &str, emit: bool) {
     match parser.parse() {
         Ok(ast) => {
             if emit {
-                let ast_str = format!("{:#?}", ast);
+                let ast_str = format!("{ast:#?}");
                 emit_file(ast_str.as_bytes(), ReplOutput::Ast);
             } else {
                 repl_print!("{:#?}\n", ast);
@@ -171,6 +187,17 @@ fn parse_program_to_obj(input: &str, emit: bool) {
                 let target_machine = TargetMachine::default();
 
                 codegen.compile_to_obj(&mut buffer, target_machine);
+                let module = codegen.print_module();
+
+                repl_print!("\n");
+                repl_print!("LLVM module\n");
+                repl_print!("\n");
+
+                for line in module.lines() {
+                    repl_print!("{line}\n")
+                }
+
+                repl_print!("\n");
                 emit_file(buffer.bytes(), ReplOutput::Obj);
             } else {
                 codegen.dump_module();
