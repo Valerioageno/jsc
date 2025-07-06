@@ -2,9 +2,9 @@ use jsc_llvm::codegen::CodeGen;
 use jsc_llvm::memory_buffer::MemoryBuffer;
 use jsc_llvm::module::Module;
 use jsc_llvm::target_machine::{TargetMachine, init_targets};
-use jsc_parser::Parser;
-use std::env;
+use jsc_parser::{Parser, error::Error};
 use std::path::PathBuf;
+use std::{env, fmt};
 
 const RUNTIME_OBJ_FILE: &[u8] = include_bytes!("../jsc_runtime.o");
 
@@ -32,13 +32,23 @@ impl Default for Config<'_> {
     }
 }
 
-#[derive(Debug)]
 pub enum CompilationError {
     MissingSource,
-    FailedAstGeneration,
+    FailedAstGeneration(Error),
     FailedToGenerateFile,
     FailedToCreateDistFolder,
     FailedToCreateRuntimeFile,
+}
+
+impl fmt::Debug for CompilationError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::FailedAstGeneration(error) => {
+                write!(f, "{error}")
+            }
+            _ => write!(f, "{self:?}"),
+        }
+    }
 }
 
 pub struct Compiler<'a> {
@@ -98,7 +108,7 @@ impl<'a> Compiler<'a> {
                     &out_file.to_string_lossy(),
                 ]);
             }
-            Err(_) => return Err(CompilationError::FailedAstGeneration),
+            Err(error) => return Err(CompilationError::FailedAstGeneration(error)),
         }
 
         Ok(())

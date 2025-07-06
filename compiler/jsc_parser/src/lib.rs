@@ -5,7 +5,7 @@
 #![cfg_attr(feature = "nightly", allow(internal_features))]
 #![cfg_attr(feature = "nightly", feature(core_intrinsics))]
 
-mod error;
+pub mod error;
 mod lexer;
 mod parser;
 mod token;

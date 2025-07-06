@@ -5,11 +5,14 @@ use crate::token::{Token, TokenType};
 use jsc_ast::{Program, Stmt};
 use jsc_common::Span;
 
+use super::symbol_table::SymbolTable;
+
 /// High-performance parser for ECMAScript/TypeScript
 ///
 /// This parser processes tokens from the lexer to build an AST.
 pub struct Parser<'a> {
     pub lexer: Lexer<'a>,
+    pub symbol_table: SymbolTable,
 }
 
 impl<'a> Parser<'a> {
@@ -17,6 +20,7 @@ impl<'a> Parser<'a> {
     pub fn new(source: &'a str) -> Self {
         Self {
             lexer: Lexer::new(source),
+            symbol_table: SymbolTable::new(None),
         }
     }
 

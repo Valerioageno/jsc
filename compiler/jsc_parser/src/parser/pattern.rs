@@ -1,3 +1,4 @@
+use super::symbol_table::{Symbol, SymbolKind, ValueType};
 use super::{Parser, utils};
 use crate::error::{Error, ErrorKind, Result};
 use crate::token::TokenType;
@@ -25,6 +26,11 @@ impl Parser<'_> {
                     let ident_span = ident.span();
                     let right_span = right.span();
                     let span = Span::new(ident_span.lo, right_span.hi);
+                    self.symbol_table.add_symbol(
+                        ident.id.sym.clone(),
+                        Symbol::new(SymbolKind::Constant(ValueType::Unknown)),
+                        span,
+                    )?;
                     Ok(Pat::Assign(AssignPat {
                         span,
                         left: Box::new(Pat::Ident(ident)),

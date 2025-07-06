@@ -23,7 +23,7 @@ impl fmt::Display for Error {
                     expected.unwrap_or("none")
                 )
             }
-            ErrorKind::General { message } => {
+            ErrorKind::General { message } | ErrorKind::DuplicateDeclaration { message } => {
                 write!(f, "{message}")
             }
             ErrorKind::InvalidString { reason } => {
@@ -59,5 +59,8 @@ pub enum ErrorKind {
     },
     InvalidString {
         reason: &'static str,
+    },
+    DuplicateDeclaration {
+        message: String,
     },
 }

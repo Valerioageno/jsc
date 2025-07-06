@@ -6,6 +6,7 @@ mod parser;
 mod pattern;
 /// Parser's statement parsing implementation
 mod stmt;
+mod symbol_table;
 mod utils;
 
 pub use parser::Parser;
