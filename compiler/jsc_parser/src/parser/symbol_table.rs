@@ -1,4 +1,3 @@
-use crate::error::{Error, ErrorKind, Result};
 use jsc_atoms::Atom;
 use jsc_common::Span;
 use std::cell::RefCell;
@@ -16,6 +15,10 @@ pub struct SymbolTable {
     _parent: Option<SymbolTableRef>,
 }
 
+pub enum SymbolTableErr {
+    SymbolAlreadyExisting,
+}
+
 impl SymbolTable {
     /// Create a new empty SymbolTable
     pub fn new(parent: Option<SymbolTableRef>) -> Self {
@@ -29,14 +32,9 @@ impl SymbolTable {
     ///
     /// Returns a SyntaxError if the symbol already exist in the
     /// same scope
-    pub fn add_symbol(&mut self, atom: Atom, symbol: Symbol, span: Span) -> Result<()> {
+    pub fn add_symbol(&mut self, atom: Atom, symbol: Symbol) -> Result<(), SymbolTableErr> {
         if self.symbols.insert(atom.clone(), symbol).is_some() {
-            return Err(Error::new(
-                ErrorKind::DuplicateDeclaration {
-                    message: format!("{atom} is already declared in the same scope"),
-                },
-                span,
-            ));
+            return Err(SymbolTableErr::SymbolAlreadyExisting);
         }
 
         Ok(())

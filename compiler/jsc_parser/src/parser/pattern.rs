@@ -26,11 +26,22 @@ impl Parser<'_> {
                     let ident_span = ident.span();
                     let right_span = right.span();
                     let span = Span::new(ident_span.lo, right_span.hi);
-                    self.symbol_table.add_symbol(
+
+                    if let Err(_) = self.symbol_table.add_symbol(
                         ident.id.sym.clone(),
                         Symbol::new(SymbolKind::Constant(ValueType::Unknown)),
-                        span,
-                    )?;
+                    ) {
+                        return Err(Error::new(
+                            ErrorKind::DuplicateDeclaration {
+                                message: format!(
+                                    "{} is already declared in the same scope",
+                                    ident.id.sym
+                                ),
+                            },
+                            span,
+                        ));
+                    };
+
                     Ok(Pat::Assign(AssignPat {
                         span,
                         left: Box::new(Pat::Ident(ident)),
