@@ -49,6 +49,7 @@ RUN ["rustup", "default", "stable"]
 RUN ["echo", "Using Rust version: $(rustc --version)"]
 RUN ["rustup", "component", "add", "clippy"]
 RUN ["rustup", "component", "add", "rustfmt"]
+RUN ["cargo", "install", "cargo-watch"]
 
 RUN ["/bin/bash", "-c", "apt-get update && apt-get install -y wget software-properties-common vim"]
 
@@ -58,6 +59,8 @@ echo \"alias lld='ld.lld-20'\" >> ~/.bashrc && \
 echo \"alias run='~/../jsc/scripts/run.sh'\" >> ~/.bashrc && \
 echo \"alias build='~/../jsc/scripts/build.sh'\" >> ~/.bashrc && \
 echo \"alias clean='~/../jsc/scripts/clean.sh'\" >> ~/.bashrc && \
+echo \"alias watch='~/../jsc/scripts/watch.sh'\" >> ~/.bashrc && \
+echo \"alias jsc='~/../jsc/target/debug/jsc'\" >> ~/.bashrc && \
 source ~/.bashrc"
 
 # llvm_sys crate require to set the correct prefix in order to 

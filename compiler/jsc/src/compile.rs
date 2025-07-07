@@ -65,6 +65,8 @@ impl fmt::Debug for CompilationError {
 
 pub struct Compiler<'a> {
     config: Config<'a>,
+    /// The string representing the source code of the entry point file
+    /// Modules will be resolved by the compiler
     source: &'a str,
 }
 
