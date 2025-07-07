@@ -27,10 +27,18 @@ impl Parser<'_> {
                     let right_span = right.span();
                     let span = Span::new(ident_span.lo, right_span.hi);
 
-                    if let Err(_) = self.symbol_table.add_symbol(
-                        ident.id.sym.clone(),
-                        Symbol::new(SymbolKind::Constant(ValueType::Unknown)),
-                    ) {
+                    if self
+                        .symbol_table
+                        .borrow_mut()
+                        .add_symbol(
+                            ident.id.sym.clone(),
+                            Symbol::new(SymbolKind::Variable {
+                                v_type: ValueType::Unknown,
+                                is_read_only: true,
+                            }),
+                        )
+                        .is_err()
+                    {
                         return Err(Error::new(
                             ErrorKind::DuplicateDeclaration {
                                 message: format!(

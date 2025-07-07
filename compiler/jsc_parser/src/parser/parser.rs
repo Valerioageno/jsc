@@ -1,26 +1,27 @@
 use crate::error::{Error, ErrorKind, Result};
 use crate::lexer::Lexer;
+use crate::parser::symbol_table::{SymbolTable, SymbolTableRef};
 use crate::token::{Token, TokenType};
 
 use jsc_ast::{Program, Stmt};
 use jsc_common::Span;
-
-use super::symbol_table::SymbolTable;
 
 /// High-performance parser for ECMAScript/TypeScript
 ///
 /// This parser processes tokens from the lexer to build an AST.
 pub struct Parser<'a> {
     pub lexer: Lexer<'a>,
-    pub symbol_table: SymbolTable,
+    pub symbol_table: SymbolTableRef,
 }
 
 impl<'a> Parser<'a> {
     /// Create a new parser instance
     pub fn new(source: &'a str) -> Self {
+        let global_symbol_table = SymbolTable::new_global();
+
         Self {
             lexer: Lexer::new(source),
-            symbol_table: SymbolTable::new(None),
+            symbol_table: SymbolTable::new(Some(global_symbol_table.clone())),
         }
     }
 

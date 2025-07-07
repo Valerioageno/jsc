@@ -40,13 +40,25 @@ pub enum CompilationError {
     FailedToCreateRuntimeFile,
 }
 
+impl CompilationError {
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::FailedToCreateRuntimeFile => "Failed to create runtime",
+            Self::MissingSource => "Missing source",
+            Self::FailedToCreateDistFolder => "Failed to create dist folder",
+            Self::FailedToGenerateFile => "Failed to generate file",
+            _ => "Unknown error",
+        }
+    }
+}
+
 impl fmt::Debug for CompilationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::FailedAstGeneration(error) => {
                 write!(f, "{error}")
             }
-            _ => write!(f, "{self:?}"),
+            _ => write!(f, "{}", self.as_str()),
         }
     }
 }
