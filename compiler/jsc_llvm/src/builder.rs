@@ -1,15 +1,16 @@
 use crate::basic_block::BasicBlock;
+use crate::fn_value::FnValue;
 use crate::module::Module;
 use crate::type_::Type;
 use crate::value::Value;
 use llvm_sys::core::{
-    LLVMBuildAlloca, LLVMBuildFAdd, LLVMBuildRet, LLVMBuildStore, LLVMCreateBuilderInContext,
-    LLVMDisposeBuilder, LLVMPositionBuilderAtEnd,
+    LLVMBuildAlloca, LLVMBuildCall2, LLVMBuildFAdd, LLVMBuildRet, LLVMBuildStore,
+    LLVMCreateBuilderInContext, LLVMDisposeBuilder, LLVMPositionBuilderAtEnd,
 };
-use llvm_sys::prelude::LLVMBuilderRef;
-use std::marker::PhantomData;
 
-// TODO: Create c_str macro
+use llvm_sys::prelude::{LLVMBuilderRef, LLVMValueRef};
+use std::ffi::CStr;
+use std::marker::PhantomData;
 
 /// Wrapper for a LLVM IR Builder.
 /// Source: https://llvm.org/doxygen/classllvm_1_1IRBuilderBase.html
@@ -19,6 +20,10 @@ pub struct Builder<'llvm> {
 }
 
 impl<'llvm> Builder<'llvm> {
+    pub fn value_ref(&self) -> LLVMBuilderRef {
+        self.builder
+    }
+
     /// Position the IR Builder at the end of the given Basic Block.
     pub fn pos_at_end(&self, bb: BasicBlock<'llvm>) {
         unsafe {
@@ -54,6 +59,26 @@ impl<'llvm> Builder<'llvm> {
             )
         };
         Value::new(value)
+    }
+
+    /// Add the IR call to the specified function
+    pub fn fn_call(
+        &self,
+        name: &CStr,
+        fn_type: Type<'llvm>,
+        fn_value: FnValue<'llvm>,
+        args: &mut [LLVMValueRef],
+    ) -> Value<'llvm> {
+        unsafe {
+            Value::new(LLVMBuildCall2(
+                self.value_ref(),
+                fn_type.value_ref(),
+                fn_value.value_ref(),
+                args.as_mut_ptr(),
+                args.len() as u32,
+                name.as_ptr(),
+            ))
+        }
     }
 }
 

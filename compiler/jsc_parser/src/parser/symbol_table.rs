@@ -114,11 +114,18 @@ pub enum SymbolKind {
 
 #[derive(Clone)]
 pub struct Symbol {
-    _kind: SymbolKind,
+    kind: SymbolKind,
 }
 
 impl Symbol {
     pub fn new(kind: SymbolKind) -> Self {
-        Self { _kind: kind }
+        Self { kind }
+    }
+
+    pub fn get_table(&self) -> Option<SymbolTableRef> {
+        match &self.kind {
+            SymbolKind::Module { table } => Some(table.clone()),
+            _ => None,
+        }
     }
 }

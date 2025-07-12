@@ -1,16 +1,18 @@
-use std::ffi::CString;
+use std::ffi::{CStr, CString};
 
 use crate::basic_block::BasicBlock;
+use crate::builder::{self, Builder};
 use crate::fn_value::FnValue;
 use crate::type_::Type;
+use crate::value::Value;
 use llvm_sys::core::{
-    LLVMAddFunction, LLVMAppendBasicBlockInContext, LLVMContextCreate, LLVMContextDispose,
-    LLVMDisposeModule, LLVMDoubleTypeInContext, LLVMDumpModule, LLVMFunctionType,
-    LLVMInt32TypeInContext, LLVMModuleCreateWithNameInContext, LLVMPrintModuleToString,
-    LLVMSetTarget,
+    LLVMAddFunction, LLVMAppendBasicBlockInContext, LLVMBuildCall2, LLVMContextCreate,
+    LLVMContextDispose, LLVMDisposeModule, LLVMDoubleTypeInContext, LLVMDumpModule,
+    LLVMFunctionType, LLVMInt32TypeInContext, LLVMModuleCreateWithNameInContext,
+    LLVMPrintModuleToString, LLVMSetTarget, LLVMVoidType, LLVMVoidTypeInContext,
 };
 
-use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef};
+use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef, LLVMTypeRef, LLVMValueRef};
 
 /// Modules are the top level container of all other LLVM Intermediate
 /// Representation (IR) objects. Each module directly contains a list
@@ -59,26 +61,42 @@ impl<'llvm> Module {
         }
     }
 
-    /// Add a function with the given `name` and `fn_type` to the module and return a value
-    /// reference representing the function.
-    pub fn add_fn(&'llvm self, fn_type: Type<'llvm>) -> FnValue<'llvm> {
-        let fn_type = unsafe {
-            LLVMFunctionType(
-                fn_type.value_ref(),
-                std::ptr::null_mut(), // No parameters for now
-                0,                    // No parameters
-                0,                    // Not variadic
-            )
-        };
-        let value_ref = unsafe {
-            LLVMAddFunction(
-                self.module,
-                // TODO: support custom function declarations
-                c"main".as_ptr(),
-                fn_type,
-            )
-        };
+    /// Declare a new function with the given name and return type.
+    /// If no basic blocks are appended on it the function will be simply declared
+    /// leaving to the linker the duty of replacing it with the correct definition
+    ///
+    /// Use `add_fn_definition` to define a function
+    pub fn add_fn_declaration(&'llvm self, fn_type: Type<'llvm>, fn_name: &CStr) -> FnValue<'llvm> {
+        let value_ref =
+            unsafe { LLVMAddFunction(self.module, fn_name.as_ptr(), fn_type.value_ref()) };
         FnValue::new(value_ref)
+    }
+
+    /// Define a function with the given name and return type
+    /// The method already appends the basic block
+    pub fn add_fn_definition(
+        &'llvm self,
+        fn_type: Type<'llvm>,
+        fn_name: &CStr,
+    ) -> BasicBlock<'llvm> {
+        let fn_value = self.add_fn_declaration(fn_type, fn_name);
+        self.append_basic_block(fn_value)
+    }
+
+    /// Create all the types related to a function definition
+    pub fn create_fn_types(
+        &'llvm self,
+        ret_type: Type<'llvm>,
+        args: &mut [LLVMTypeRef],
+    ) -> Type<'llvm> {
+        unsafe {
+            Type::new(LLVMFunctionType(
+                ret_type.value_ref(),
+                args.as_mut_ptr(),
+                args.len() as u32,
+                0,
+            ))
+        }
     }
 
     /// Set the target triple for the module.
@@ -99,6 +117,11 @@ impl<'llvm> Module {
 
     pub fn type_i32(&self) -> Type<'llvm> {
         let type_ref = unsafe { LLVMInt32TypeInContext(self.ctx) };
+        Type::new(type_ref)
+    }
+
+    pub fn type_void(&self) -> Type<'llvm> {
+        let type_ref = unsafe { LLVMVoidTypeInContext(self.ctx) };
         Type::new(type_ref)
     }
 

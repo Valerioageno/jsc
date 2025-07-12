@@ -3,6 +3,8 @@
 
 use core::panic::PanicInfo;
 
+pub mod console;
+
 // Expose the real entry point for the linker/OS
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() -> ! {
@@ -27,7 +29,6 @@ fn exit(code: i32) -> ! {
         );
     }
 }
-
 #[panic_handler]
 fn panic(_info: &PanicInfo) -> ! {
     exit(1)

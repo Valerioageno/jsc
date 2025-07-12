@@ -258,8 +258,21 @@ impl Parser<'_> {
 
         // Check if it's a member expression
         if self.is(TokenType::Dot) {
+            let symbol = self
+                .current_scope
+                .borrow()
+                .get_symbol(&ident.sym)
+                .expect("Symbol does not exist in current_scope");
             self.lexer.next_token()?;
             let member_expr = self.parse_member_expr(ident)?;
+            if let Expr::Ident(id) = &member_expr {
+                symbol
+                    .get_table()
+                    .expect("Current symbol is not a module")
+                    .borrow()
+                    .get_symbol(&id.sym)
+                    .expect("member does not exist in the current symbol's table");
+            }
             return Ok(Box::new(member_expr));
         }
 

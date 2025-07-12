@@ -11,7 +11,10 @@ use jsc_common::Span;
 /// This parser processes tokens from the lexer to build an AST.
 pub struct Parser<'a> {
     pub lexer: Lexer<'a>,
+    /// Golabl sybol table
     pub symbol_table: SymbolTableRef,
+    /// Current accessed symbol table
+    pub current_scope: SymbolTableRef,
 }
 
 impl<'a> Parser<'a> {
@@ -19,9 +22,12 @@ impl<'a> Parser<'a> {
     pub fn new(source: &'a str) -> Self {
         let global_symbol_table = SymbolTable::new_global();
 
+        let symbol_table = SymbolTable::new(Some(global_symbol_table.clone()));
+
         Self {
             lexer: Lexer::new(source),
-            symbol_table: SymbolTable::new(Some(global_symbol_table.clone())),
+            symbol_table: symbol_table.clone(),
+            current_scope: symbol_table.clone(),
         }
     }
 

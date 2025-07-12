@@ -1,11 +1,12 @@
-use crate::builder::Builder;
+use crate::builder::{self, Builder};
 use crate::memory_buffer::MemoryBuffer;
 use crate::module::Module;
 use crate::target_machine::TargetMachine;
 use crate::value::Value;
+use llvm_sys::core::LLVMFunctionType;
 use llvm_sys::target_machine::{LLVMCodeGenFileType, LLVMTargetMachineEmitToMemoryBuffer};
 
-use jsc_ast::{AstVisitor, Ident, Program, Stmt};
+use jsc_ast::{AstVisitor, Callee, Expr, Ident, Lit, MemberProp, Program, Stmt};
 
 type CodegenResult<T> = Result<T, String>;
 
@@ -58,16 +59,16 @@ impl<'llvm> CodeGen<'llvm> {
 
 impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>> for CodeGen<'llvm> {
     fn visit_program(&self, program: &'ast Program) -> CodegenResult<Value<'llvm>> {
-        let type_i32 = self.module.type_i32();
+        let main_fn_ret_type = self.module.type_i32();
+        let fn_type = self.module.create_fn_types(main_fn_ret_type, &mut []);
         // In order to keep the program simple as a script the whole program is a basic block.
-        let main_function = self.module.add_fn(type_i32);
-        let main_block = self.module.append_basic_block(main_function);
+        let main_block = self.module.add_fn_definition(fn_type, c"main");
         self.builder.pos_at_end(main_block);
 
         // Program accepts only one statement for now.
         let value = self.visit_stmt(&program.body[0]);
 
-        self.builder.ret(type_i32.const_i32(0));
+        self.builder.ret(self.module.type_i32().const_i32(0));
 
         value
     }
@@ -122,6 +123,55 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>> for CodeGen<'llv
             jsc_ast::Expr::Lit(value) => match value {
                 jsc_ast::Lit::Num(num) => Ok(self.module.type_f64().const_f64(num.value)),
             },
+            jsc_ast::Expr::Call(call_expr) => {
+                if let Callee::Expr(expr) = &call_expr.callee {
+                    if let Expr::Member(ref member_expr) = **expr {
+                        if let Expr::Ident(ref id) = *member_expr.obj
+                            && let MemberProp::Ident(ref prop) = member_expr.prop
+                        {
+                            if id.sym == "console".into() && prop.sym == "log".into() {
+                                let ret_type = self.module.type_void();
+                                let arg_type = self.module.type_i32().value_ref();
+
+                                let fn_type =
+                                    self.module.create_fn_types(ret_type, &mut [arg_type]);
+
+                                let console_log =
+                                    self.module.add_fn_declaration(fn_type, c"console_log");
+
+                                let first_arg = call_expr
+                                    .args
+                                    .first()
+                                    .expect("console_log should have at least one argument")
+                                    .expr
+                                    .as_ref();
+
+                                let first_arg: u64 = match first_arg {
+                                    Expr::Lit(val) => {
+                                        if let Lit::Num(int) = val {
+                                            int.value as u64
+                                        } else {
+                                            10
+                                        }
+                                    }
+                                    _ => 10,
+                                };
+                                let arg = self.module.type_i32().const_i32(first_arg);
+
+                                self.builder.fn_call(
+                                    c"console_log",
+                                    fn_type,
+                                    console_log,
+                                    &mut [arg.value_ref()],
+                                );
+
+                                return Ok(console_log.value());
+                            };
+                        }
+                    }
+                }
+                Err("Only console.log expression are callable".to_string())
+            }
             _ => {
                 todo!(
                     "visit_expr not implemented for this type of expression {:?}",

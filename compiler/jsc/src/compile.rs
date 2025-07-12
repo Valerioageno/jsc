@@ -90,9 +90,12 @@ impl<'a> Compiler<'a> {
         let mut parser = Parser::new(self.source);
         match parser.parse() {
             Ok(ast) => {
+                dbg!(&ast);
                 let llvm_module = Module::new();
                 let codegen = CodeGen::new(&llvm_module);
                 _ = ast.visit(&codegen);
+
+                println!("{}", codegen.print_module());
 
                 let mut buffer = MemoryBuffer::default();
                 let target_machine = TargetMachine::default();
