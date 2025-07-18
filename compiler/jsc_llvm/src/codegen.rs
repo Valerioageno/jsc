@@ -1,9 +1,8 @@
-use crate::builder::{self, Builder};
+use crate::builder::Builder;
 use crate::memory_buffer::MemoryBuffer;
 use crate::module::Module;
 use crate::target_machine::TargetMachine;
 use crate::value::Value;
-use llvm_sys::core::LLVMFunctionType;
 use llvm_sys::target_machine::{LLVMCodeGenFileType, LLVMTargetMachineEmitToMemoryBuffer};
 
 use jsc_ast::{AstVisitor, Callee, Expr, Ident, Lit, MemberProp, Program, Stmt};
@@ -124,50 +123,44 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>> for CodeGen<'llv
                 jsc_ast::Lit::Num(num) => Ok(self.module.type_f64().const_f64(num.value)),
             },
             jsc_ast::Expr::Call(call_expr) => {
-                if let Callee::Expr(expr) = &call_expr.callee {
-                    if let Expr::Member(ref member_expr) = **expr {
-                        if let Expr::Ident(ref id) = *member_expr.obj
-                            && let MemberProp::Ident(ref prop) = member_expr.prop
-                        {
-                            if id.sym == "console".into() && prop.sym == "log".into() {
-                                let ret_type = self.module.type_void();
-                                let arg_type = self.module.type_i32().value_ref();
+                let Callee::Expr(expr) = &call_expr.callee;
+                if let Expr::Member(ref member_expr) = **expr {
+                    if let Expr::Ident(ref id) = *member_expr.obj {
+                        let MemberProp::Ident(ref prop) = member_expr.prop;
+                        if id.sym == "console".into() && prop.sym == "log".into() {
+                            let ret_type = self.module.type_void();
+                            let arg_type = self.module.type_i32().value_ref();
 
-                                let fn_type =
-                                    self.module.create_fn_types(ret_type, &mut [arg_type]);
+                            let fn_type = self.module.create_fn_types(ret_type, &mut [arg_type]);
 
-                                let console_log =
-                                    self.module.add_fn_declaration(fn_type, c"console_log");
+                            let console_log =
+                                self.module.add_fn_declaration(fn_type, c"console_log");
 
-                                let first_arg = call_expr
-                                    .args
-                                    .first()
-                                    .expect("console_log should have at least one argument")
-                                    .expr
-                                    .as_ref();
+                            let first_arg = call_expr
+                                .args
+                                .first()
+                                .expect("console_log should have at least one argument")
+                                .expr
+                                .as_ref();
 
-                                let first_arg: u64 = match first_arg {
-                                    Expr::Lit(val) => {
-                                        if let Lit::Num(int) = val {
-                                            int.value as u64
-                                        } else {
-                                            10
-                                        }
-                                    }
-                                    _ => 10,
-                                };
-                                let arg = self.module.type_i32().const_i32(first_arg);
-
-                                self.builder.fn_call(
-                                    c"console_log",
-                                    fn_type,
-                                    console_log,
-                                    &mut [arg.value_ref()],
-                                );
-
-                                return Ok(console_log.value());
+                            let first_arg: u64 = match first_arg {
+                                Expr::Lit(val) => {
+                                    let Lit::Num(int) = val;
+                                    int.value as u64
+                                }
+                                _ => 10,
                             };
-                        }
+                            let arg = self.module.type_i32().const_i32(first_arg);
+
+                            self.builder.fn_call(
+                                c"console_log",
+                                fn_type,
+                                console_log,
+                                &mut [arg.value_ref()],
+                            );
+
+                            return Ok(console_log.value());
+                        };
                     }
                 }
                 Err("Only console.log expression are callable".to_string())

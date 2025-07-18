@@ -1,19 +1,16 @@
 use std::ffi::{CStr, CString};
 
 use crate::basic_block::BasicBlock;
-use crate::builder::{self, Builder};
 use crate::fn_value::FnValue;
 use crate::type_::Type;
-use crate::value::Value;
 use llvm_sys::core::{
-    LLVMAddFunction, LLVMAppendBasicBlockInContext, LLVMBuildCall2, LLVMContextCreate,
-    LLVMContextDispose, LLVMDisposeModule, LLVMDoubleTypeInContext, LLVMDumpModule,
-    LLVMFunctionType, LLVMInt32TypeInContext, LLVMInt64TypeInContext,
-    LLVMModuleCreateWithNameInContext, LLVMPrintModuleToString, LLVMSetTarget, LLVMVoidType,
-    LLVMVoidTypeInContext,
+    LLVMAddFunction, LLVMAppendBasicBlockInContext, LLVMContextCreate, LLVMContextDispose,
+    LLVMDisposeModule, LLVMDoubleTypeInContext, LLVMDumpModule, LLVMFunctionType,
+    LLVMInt32TypeInContext, LLVMInt64TypeInContext, LLVMModuleCreateWithNameInContext,
+    LLVMPrintModuleToString, LLVMSetTarget, LLVMVoidTypeInContext,
 };
 
-use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef, LLVMTypeRef, LLVMValueRef};
+use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef, LLVMTypeRef};
 
 /// Modules are the top level container of all other LLVM Intermediate
 /// Representation (IR) objects. Each module directly contains a list
