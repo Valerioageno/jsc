@@ -8,8 +8,9 @@ use crate::value::Value;
 use llvm_sys::core::{
     LLVMAddFunction, LLVMAppendBasicBlockInContext, LLVMBuildCall2, LLVMContextCreate,
     LLVMContextDispose, LLVMDisposeModule, LLVMDoubleTypeInContext, LLVMDumpModule,
-    LLVMFunctionType, LLVMInt32TypeInContext, LLVMModuleCreateWithNameInContext,
-    LLVMPrintModuleToString, LLVMSetTarget, LLVMVoidType, LLVMVoidTypeInContext,
+    LLVMFunctionType, LLVMInt32TypeInContext, LLVMInt64TypeInContext,
+    LLVMModuleCreateWithNameInContext, LLVMPrintModuleToString, LLVMSetTarget, LLVMVoidType,
+    LLVMVoidTypeInContext,
 };
 
 use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef, LLVMTypeRef, LLVMValueRef};
@@ -117,6 +118,11 @@ impl<'llvm> Module {
 
     pub fn type_i32(&self) -> Type<'llvm> {
         let type_ref = unsafe { LLVMInt32TypeInContext(self.ctx) };
+        Type::new(type_ref)
+    }
+
+    pub fn type_i64(&self) -> Type<'llvm> {
+        let type_ref = unsafe { LLVMInt64TypeInContext(self.ctx) };
         Type::new(type_ref)
     }
 

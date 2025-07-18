@@ -1,0 +1,34 @@
+FROM llvm_lld_build
+
+RUN ["/bin/bash", "-c", "apt-get update && apt-get install -y wget curl software-properties-common"]
+
+# Rust gets installed here instead of the base image
+# in order to be able to quickly update it without rebuilding the base image
+# which is slow to build
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y 
+
+ENV PATH="/root/.cargo/bin:${PATH}"
+
+RUN ["rustup", "default", "1.88"]
+RUN ["echo", "Using Rust version: $(rustc --version)"]
+RUN ["rustup", "component", "add", "clippy"]
+RUN ["rustup", "component", "add", "rustfmt"]
+RUN ["cargo", "install", "cargo-watch"]
+
+
+# Commont aliases for convenience
+RUN /bin/bash -c "echo \"alias ll='ls -l'\" >> ~/.bashrc && \
+echo \"alias lld='ld.lld-20'\" >> ~/.bashrc && \
+echo \"alias run='~/../jsc/scripts/run.sh'\" >> ~/.bashrc && \
+echo \"alias build='~/../jsc/scripts/build.sh'\" >> ~/.bashrc && \
+echo \"alias clean='~/../jsc/scripts/clean.sh'\" >> ~/.bashrc && \
+echo \"alias watch='~/../jsc/scripts/watch.sh'\" >> ~/.bashrc && \
+echo \"alias jsc='~/../jsc/target/debug/jsc'\" >> ~/.bashrc && \
+source ~/.bashrc"
+
+WORKDIR /jsc
+COPY . .
+
+ENV PATH=/jsc/target/debug:$PATH
+
+RUN ["/bin/bash", "-c", "apt-get install -y vim valgrind"]

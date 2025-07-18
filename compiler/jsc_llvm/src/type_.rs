@@ -42,4 +42,9 @@ impl<'llvm> Type<'llvm> {
         let value_ref = unsafe { LLVMConstInt(self.0, n, 0) }; // Assuming i32 is represented as a float
         Value::new(value_ref)
     }
+
+    pub fn const_i64(self, n: u64) -> Value<'llvm> {
+        let value_ref = unsafe { LLVMConstInt(self.0, n, 0) }; // Assuming i32 is represented as a float
+        Value::new(value_ref)
+    }
 }

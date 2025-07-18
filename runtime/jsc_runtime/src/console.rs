@@ -9,7 +9,7 @@ fn write_byte(byte: u8) {
             "mov rsi, {0}",       // buf: &byte
             "mov rdx, 1",         // count: 1
             "syscall",
-            in(reg) &byte as *const u8,
+            in(reg) &byte,
             out("rax") _,
             out("rdi") _,
             out("rsi") _,
@@ -18,52 +18,34 @@ fn write_byte(byte: u8) {
     }
 }
 
-/// Write a buffer to Unix stdout using the `write` syscall (fd 1).
-fn write_bytes(buf: &[u8]) {
-    for &b in buf {
-        write_byte(b);
-    }
-}
-
 #[unsafe(no_mangle)]
-pub extern "C" fn console_log(mut n: i64) {
-    let mut buf = [0u8; 21]; // 20 digits + optional '-'
+pub extern "C" fn console_log(mut n: i32) {
+    let mut buf = [0u8; 12]; // Enough for i32::MIN with sign and newline.
     let mut i = buf.len();
 
     let neg = n < 0;
     if neg {
-        n = -n;
+        n = n.wrapping_neg();
     }
-
     if n == 0 {
         i -= 1;
-        // Use pointer arithmetic instead of indexing!
-        unsafe {
-            *buf.as_mut_ptr().add(i) = b'0';
-        }
+        buf[i] = b'0';
     } else {
-        while n != 0 {
+        let mut num = n as u32;
+        while num != 0 {
             i -= 1;
-            unsafe {
-                *buf.as_mut_ptr().add(i) = b'0' + (n % 10) as u8;
-            }
-            n /= 10;
+            buf[i] = b'0' + (num % 10) as u8;
+            num /= 10;
         }
     }
     if neg {
         i -= 1;
-        unsafe {
-            *buf.as_mut_ptr().add(i) = b'-';
-        }
+        buf[i] = b'-';
     }
 
-    let ptr = buf.as_ptr();
-    let len = buf.len();
-    let n = len - 1;
-
-    for j in 0..n {
-        write_byte(unsafe { *ptr.add(i + j) });
+    for &b in &buf[i..] {
+        write_byte(b);
     }
+
     write_byte(b'\n');
 }
-
