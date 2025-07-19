@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # TODO: check if this job applies also for the runtime folder
+  lint-and-formatting:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/valerioageno/llvm_lld_build:0.1.0
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install curl
+        run: apt-get install -y curl
+
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: 1.88.0
+          components: clippy, rustfmt
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Build runtime
+        run: cd runtime/jsc_runtime && cargo rustc --release -- --emit=obj
+
+      - name: Check linting
+        run: cargo clippy -- -D warnings
+
+        ## Build not required at this stage since clippy
+        #already builds the project
+        #
+        #Build pipeline will be added later
