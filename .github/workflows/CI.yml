@@ -2,41 +2,38 @@ name: CI
 
 on:
   push:
-    branches:
-      - "main"
+    branches: [main]
   pull_request:
-
-concurrency:
-  group: "${{ github.workflow }}-${{ github.head_ref || github.ref }}"
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
-env:
-  CARGO_TERM_COLOR: always
+    branches: [main]
 
 jobs:
-  lint_and_fmt:
-    name: Check format and lint rust crates
+  # TODO: check if this job applies also for the runtime folder
+  lint-and-formatting:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    container:
+      image: ghcr.io/valerioageno/llvm_lld_build:0.1.0
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Build and Run Docker Compose
-        run: |
-          docker compose -f docker/compose.yml up --build -d
+      - name: Install curl
+        run: apt-get install -y curl
 
-      - name: Check if the container is running
-        run: |
-          docker ps --filter "name=jsc-source-container" --format "table {{.Names}}\t{{.Status}}"
-          if ! docker ps --filter "name=jsc-source-container" --format "{{.Status}}" | grep -q "Up"; then
-            echo "Error: Container 'jsc-source-container' is not running."
-            exit 1
-          fi
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: 1.88.0
+          components: clippy, rustfmt
 
-      - name: Run format
-        run: docker exec jsc-source-container cargo fmt --all -- --check
+      - name: Check formatting
+        run: cargo fmt --all -- --check
 
-      - name: Run clippy
-        run: docker exec jsc-source-container cargo clippy -- -D warnings
+      - name: Build runtime
+        run: cd runtime/jsc_runtime && cargo rustc --release -- --emit=obj
+
+      - name: Check linting
+        run: cargo clippy -- -D warnings
+
+        ## Build not required at this stage since clippy
+        #already builds the project
+        #
+        #Build pipeline will be added later
