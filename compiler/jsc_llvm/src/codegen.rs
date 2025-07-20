@@ -5,7 +5,7 @@ use crate::target_machine::TargetMachine;
 use crate::value::Value;
 use llvm_sys::target_machine::{LLVMCodeGenFileType, LLVMTargetMachineEmitToMemoryBuffer};
 
-use jsc_ast::{AstVisitor, Callee, Expr, Ident, Lit, MemberProp, Program, Stmt};
+use jsc_ast::{AstVisitor, Callee, Expr, Ident, Lit, MemberProp, Stmt};
 
 type CodegenResult<T> = Result<T, String>;
 
@@ -28,7 +28,7 @@ impl<'llvm> CodeGen<'llvm> {
         self.module.print()
     }
 
-    pub fn compile_ast(&self, program: &Program) {
+    pub fn compile_ast(&self, program: &jsc_ast::Module) {
         _ = program.visit(self).expect("Failed to compile AST");
         self.dump_module();
     }
@@ -57,7 +57,7 @@ impl<'llvm> CodeGen<'llvm> {
 }
 
 impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>> for CodeGen<'llvm> {
-    fn visit_program(&self, program: &'ast Program) -> CodegenResult<Value<'llvm>> {
+    fn visit_program(&self, program: &'ast jsc_ast::Module) -> CodegenResult<Value<'llvm>> {
         let main_fn_ret_type = self.module.type_i32();
         let fn_type = self.module.create_fn_types(main_fn_ret_type, &mut []);
         // In order to keep the program simple as a script the whole program is a basic block.

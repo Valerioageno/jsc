@@ -1,7 +1,7 @@
-use crate::{Decl, Expr, Ident, Pat, Program, Stmt};
+use crate::{Decl, Expr, Ident, Module, Pat, Stmt};
 
 pub trait AstVisitor<'ast, ReturnType>: Sized {
-    fn visit_program(&self, program: &'ast Program) -> ReturnType;
+    fn visit_program(&self, program: &'ast Module) -> ReturnType;
     fn visit_ident(&self, ident: &'ast Ident) -> ReturnType;
     fn visit_stmt(&self, stmt: &'ast Stmt) -> ReturnType;
     fn visit_expr(&self, expr: &'ast Expr) -> ReturnType;

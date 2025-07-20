@@ -3,7 +3,7 @@ use crate::lexer::Lexer;
 use crate::parser::symbol_table::{SymbolTable, SymbolTableRef};
 use crate::token::{Token, TokenType};
 
-use jsc_ast::{Program, Stmt};
+use jsc_ast::{Module, Stmt};
 use jsc_common::Span;
 
 /// High-performance parser for ECMAScript/TypeScript
@@ -32,12 +32,12 @@ impl<'a> Parser<'a> {
     }
 
     /// Parse the whole program and return the AST
-    pub fn parse(&mut self) -> Result<Program> {
+    pub fn parse_module(&mut self) -> Result<Module> {
         let span_start = self.current_span().lo;
         let body = self.parse_module_items()?;
         let span = Span::new(span_start, self.current_span().hi);
 
-        Ok(Program::new(span, body))
+        Ok(Module::new(span, body))
     }
     /// Expect a specific token type and advance to the next token
     pub fn expect(&mut self, token_type: TokenType) -> Result<()> {

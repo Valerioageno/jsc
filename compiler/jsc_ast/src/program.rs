@@ -3,13 +3,13 @@ use crate::expressions::Expr;
 use jsc_common::Span;
 
 #[derive(Debug)]
-pub struct Program {
+pub struct Module {
     pub span: Span,
 
     pub body: Vec<Stmt>,
 }
 
-impl Program {
+impl Module {
     pub fn visit<'ast, V: crate::AstVisitor<'ast, ReturnType>, ReturnType>(
         &'ast self,
         visitor: &V,
@@ -18,7 +18,7 @@ impl Program {
     }
 }
 
-impl Program {
+impl Module {
     pub fn new(span: Span, body: Vec<Stmt>) -> Self {
         Self { span, body }
     }

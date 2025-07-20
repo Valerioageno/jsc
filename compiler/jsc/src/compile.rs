@@ -88,7 +88,7 @@ impl<'a> Compiler<'a> {
         init_targets();
 
         let mut parser = Parser::new(self.source);
-        match parser.parse() {
+        match parser.parse_module() {
             Ok(ast) => {
                 dbg!(&ast);
                 let llvm_module = Module::new();

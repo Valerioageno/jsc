@@ -130,7 +130,7 @@ fn emit_file(value: &[u8], output: ReplOutput) {
 fn parse_program_to_ast(input: &str, emit: bool) {
     let mut parser = Parser::new(input);
 
-    match parser.parse() {
+    match parser.parse_module() {
         Ok(ast) => {
             if emit {
                 let ast_str = format!("{ast:#?}");
@@ -150,7 +150,7 @@ fn parse_program_to_ast(input: &str, emit: bool) {
 fn parse_program_to_llvm(input: &str, emit: bool) {
     let mut parser = Parser::new(input);
 
-    match parser.parse() {
+    match parser.parse_module() {
         Ok(ast) => {
             let llvm_module = Module::new();
             let codegen = CodeGen::new(&llvm_module);
@@ -176,7 +176,7 @@ fn parse_program_to_obj(input: &str, emit: bool) {
 
     let mut parser = Parser::new(input);
 
-    match parser.parse() {
+    match parser.parse_module() {
         Ok(ast) => {
             let llvm_module = Module::new();
             let codegen = CodeGen::new(&llvm_module);
