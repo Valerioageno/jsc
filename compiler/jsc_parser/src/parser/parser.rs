@@ -1,5 +1,6 @@
 use crate::error::{Error, ErrorKind, Result};
 use crate::lexer::Lexer;
+use crate::parser::module_graph::ModuleGraph;
 use crate::parser::symbol_table::{SymbolTable, SymbolTableRef};
 use crate::token::{Token, TokenType};
 
@@ -15,6 +16,8 @@ pub struct Parser<'a> {
     pub symbol_table: SymbolTableRef,
     /// Current accessed symbol table
     pub current_scope: SymbolTableRef,
+    /// Graph of modules to resolve imports and exports
+    pub module_graph: ModuleGraph,
 }
 
 impl<'a> Parser<'a> {
@@ -28,6 +31,7 @@ impl<'a> Parser<'a> {
             lexer: Lexer::new(source),
             symbol_table: symbol_table.clone(),
             current_scope: symbol_table.clone(),
+            module_graph: Default::default(),
         }
     }
 
@@ -39,6 +43,7 @@ impl<'a> Parser<'a> {
 
         Ok(Module::new(span, body))
     }
+
     /// Expect a specific token type and advance to the next token
     pub fn expect(&mut self, token_type: TokenType) -> Result<()> {
         if self.is(token_type) {
