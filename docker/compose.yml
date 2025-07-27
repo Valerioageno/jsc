@@ -1,9 +1,9 @@
 services:
-  llvm_lld_build:
-    build:
-      context: ../
-      dockerfile: ./docker/Dockerfile.Base
-    image: llvm_lld_build
+  #llvm_lld_build:
+  #build:
+  #context: ../
+  #dockerfile: ./docker/Dockerfile.Base
+  #image: llvm_lld_build
 
   jsc:
     platform: linux/amd64
@@ -13,8 +13,8 @@ services:
       context: ../
       dockerfile: ./docker/Dockerfile.Dev
     image: jsc-source-image
-    depends_on:
-      - llvm_lld_build
+    #depends_on:
+    #- llvm_lld_build
     volumes: # mount the project into a volume but the target/ directory won't sync from container to host
       - ..:/jsc
       - /jsc/target

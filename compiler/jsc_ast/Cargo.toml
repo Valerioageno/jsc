@@ -4,6 +4,6 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-jsc_atoms = { path = "../jsc_atoms" }
-jsc_common= { path = "../jsc_common" }
-
+swc_ecma_parser = {version = "21.0.1", features = ["typescript"]}
+swc_common = {version = "14.0.1", features = ["tty-emitter"]}
+swc_ecma_ast = "14.0.0"

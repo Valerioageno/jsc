@@ -1,8 +1,4 @@
-use jsc_llvm::codegen::CodeGen;
-use jsc_llvm::memory_buffer::MemoryBuffer;
-use jsc_llvm::module::Module;
-use jsc_llvm::target_machine::{TargetMachine, init_targets};
-use jsc_parser::{Parser, error::Error};
+use jsc_graph::ModuleGraph;
 use std::path::PathBuf;
 use std::{env, fmt};
 
@@ -34,7 +30,7 @@ impl Default for Config<'_> {
 
 pub enum CompilationError {
     MissingSource,
-    FailedAstGeneration(Error),
+    FailedAstGeneration,
     FailedToGenerateFile,
     FailedToCreateDistFolder,
     FailedToCreateRuntimeFile,
@@ -55,9 +51,6 @@ impl CompilationError {
 impl fmt::Debug for CompilationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::FailedAstGeneration(error) => {
-                write!(f, "{error}")
-            }
             _ => write!(f, "{}", self.as_str()),
         }
     }
@@ -85,48 +78,14 @@ impl<'a> Compiler<'a> {
             return Err(CompilationError::MissingSource);
         }
 
-        init_targets();
+        let mut module_graph =
+            ModuleGraph::new(self.source).expect("Failed to create module graph");
 
-        let mut parser = Parser::new(self.source);
-        match parser.parse() {
-            Ok(ast) => {
-                dbg!(&ast);
-                let llvm_module = Module::new();
-                let codegen = CodeGen::new(&llvm_module);
-                _ = ast.visit(&codegen);
+        module_graph.build();
 
-                println!("{}", codegen.print_module());
+        dbg!(&module_graph);
 
-                let mut buffer = MemoryBuffer::default();
-                let target_machine = TargetMachine::default();
-
-                codegen.compile_to_obj(&mut buffer, target_machine);
-
-                if !self.config.folder_name.exists() {
-                    if let Err(_e) = std::fs::create_dir(&self.config.folder_name) {
-                        return Err(CompilationError::FailedToCreateDistFolder);
-                    }
-                }
-
-                self.generate_runtime_source()?;
-
-                let tmp_dir = self.config.folder_name.join("tmp");
-
-                if let Err(_e) = std::fs::write(tmp_dir.join("program.o"), buffer.bytes()) {
-                    return Err(CompilationError::FailedToGenerateFile);
-                }
-                let out_file = self.config.folder_name.join(self.config.executable_name);
-
-                _ = jsc_linker::link_elf(vec![
-                    "ld.lld",
-                    &tmp_dir.join("runtime.o").to_string_lossy(),
-                    &tmp_dir.join("program.o").to_string_lossy(),
-                    "-o",
-                    &out_file.to_string_lossy(),
-                ]);
-            }
-            Err(error) => return Err(CompilationError::FailedAstGeneration(error)),
-        }
+        //init_targets();
 
         Ok(())
     }
@@ -138,25 +97,26 @@ impl<'a> Compiler<'a> {
     /// TODO: Create an LLD binding that allows passing the object
     /// file as buffer
     fn generate_runtime_source(&self) -> Result<(), CompilationError> {
-        const RUNTIME_FILE: &str = "runtime.o";
+        todo!("Generate the runtime.o file in dist/tmp");
+        //const RUNTIME_FILE: &str = "runtime.o";
 
-        let tmp_dir = self.config.folder_name.join("tmp");
+        //let tmp_dir = self.config.folder_name.join("tmp");
 
-        if !tmp_dir.exists() {
-            if let Err(_e) = std::fs::create_dir(&tmp_dir) {
-                return Err(CompilationError::FailedToCreateDistFolder);
-            }
-        }
+        //if !tmp_dir.exists() {
+        //if let Err(_e) = std::fs::create_dir(&tmp_dir) {
+        //return Err(CompilationError::FailedToCreateDistFolder);
+        //}
+        //}
 
-        let runtime_file = tmp_dir.join(RUNTIME_FILE);
+        //let runtime_file = tmp_dir.join(RUNTIME_FILE);
 
-        // Just create the runtime.o file in dist/tmp
-        if let Err(e) = std::fs::write(&runtime_file, RUNTIME_OBJ_FILE) {
-            println!("{e}");
-            return Err(CompilationError::FailedToCreateRuntimeFile);
-        }
+        //// Just create the runtime.o file in dist/tmp
+        //if let Err(e) = std::fs::write(&runtime_file, RUNTIME_OBJ_FILE) {
+        //println!("{e}");
+        //return Err(CompilationError::FailedToCreateRuntimeFile);
+        //}
 
-        Ok(())
+        //Ok(())
     }
 }
 

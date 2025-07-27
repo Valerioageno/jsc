@@ -1,4 +1,4 @@
-FROM llvm_lld_build
+FROM ghcr.io/valerioageno/llvm_lld_build:0.1.0
 
 RUN ["/bin/bash", "-c", "apt-get update && apt-get install -y wget curl software-properties-common"]
 
