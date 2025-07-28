@@ -1,16 +1,24 @@
 use std::collections::{HashMap, HashSet};
 use std::env;
 
-use jsc_ast::parser::parse_module;
+use jsc_ast::swc::common::SourceMap;
+use jsc_ast::swc::common::sync::Lrc;
+
+use jsc_ast::parser::{parse_internal_module, parse_module};
 use jsc_ast::swc::ast::{Module as AstModule, ModuleDecl, ModuleItem};
+
+const PRELUDE_MODULES: [(&str, &str); 1] = [(
+    "jsc://console",
+    include_str!("../std_lib/prelude/console.ts"),
+)];
 
 /// Represents the id of a module in the source code.
 pub type ModuleSpecifier = url::Url;
 
 /// Represents a module in the source code.
 /// The source can be either JavaScript or TypeScript
-#[derive(Debug)]
-struct JsModule {
+#[derive(Debug, Clone)]
+pub struct JsModule {
     id: ModuleSpecifier,
     imports: HashSet<ModuleSpecifier>,
     ast: AstModule,
@@ -31,21 +39,24 @@ impl JsModule {
 }
 
 /// Represents the module variants in the source code.
-#[derive(Debug)]
-enum Module {
+#[derive(Debug, Clone)]
+pub enum Module {
     Js(JsModule),
     // Will add here JSON, WASM, NPM, etc. in the future.
 }
 
 /// Represents a module graph that contains all modules in the source code.
 /// The implementation is based on the `Directed Acyclic Graph (DAG)` data structure.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ModuleGraph {
     /// The root path of the source code.
     root: ModuleSpecifier,
     /// All the other files imported in the source code.
     /// This mapping ensures that each module is not parsed multiple times.
     imports: HashMap<ModuleSpecifier, Module>,
+    /// The prelude modules that are always imported in the source code.
+    /// They include methods like `console.log`, `setTimeout`, etc.
+    prelude: Vec<ModuleSpecifier>,
 }
 
 #[derive(Debug)]
@@ -59,12 +70,24 @@ impl ModuleGraph {
         Ok(ModuleGraph {
             root: ModuleSpecifier::parse(root)?,
             imports: HashMap::new(),
+            prelude: Vec::new(),
         })
     }
 
     /// Iterates over the project nodes and builds the module graph.
     pub fn build(&mut self) -> Result<(), BuildError> {
         Self::build_recursive(self, self.root.clone())
+    }
+
+    pub fn add_prelude_modules(&mut self) {
+        for (id, source) in PRELUDE_MODULES.iter() {
+            let module_id = ModuleSpecifier::parse(id)
+                // String saved in the source code is always valid
+                .unwrap();
+            let ast = parse_internal_module(source, source);
+            self.add_import(module_id.clone(), ast);
+            self.prelude.push(module_id);
+        }
     }
 
     fn build_recursive(graph: &mut Self, id: ModuleSpecifier) -> Result<(), BuildError> {
@@ -128,14 +151,42 @@ impl ModuleGraph {
         self.imports.get_mut(id)
     }
 
-    // TODO: Check if the analyhsis logic is already implemented in the `swc` crate.
-    pub fn analyze(&self) -> ! {
-        // Analyze the module graph to find unused modules, circular dependencies, etc.
-        todo!("Implement the analysis logic for the module graph");
-    }
+    /// Performs a topological sort of the modules in the graph,
+    /// starting from the leaf nodes and progressing towards the root module.
+    pub fn sort(&self) -> Vec<Module> {
+        let mut sorted = Vec::new();
+        let mut visited = HashSet::new();
 
-    /// Topologically sorts the modules in the graph.
-    pub fn sort(&self) -> ! {
-        todo!("Implement the sorting logic for the module graph");
+        fn visit(
+            module: &Module,
+            graph: &ModuleGraph,
+            visited: &mut HashSet<ModuleSpecifier>,
+            sorted: &mut Vec<Module>,
+        ) {
+            match module {
+                Module::Js(js_module) => {
+                    if visited.insert(js_module.id.clone()) {
+                        for import in &js_module.imports {
+                            if let Some(imported_module) = graph.imports.get(import) {
+                                visit(imported_module, graph, visited, sorted);
+                            }
+                        }
+                        sorted.push(module.clone());
+                    }
+                }
+            }
+        }
+
+        for prelude_id in &self.prelude {
+            if let Some(prelude_module) = self.imports.get(prelude_id) {
+                visit(prelude_module, self, &mut visited, &mut sorted);
+            }
+        }
+
+        if let Some(root_module) = self.imports.get(&self.root) {
+            visit(root_module, self, &mut visited, &mut sorted);
+        }
+
+        sorted
     }
 }

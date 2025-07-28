@@ -81,9 +81,12 @@ impl<'a> Compiler<'a> {
         let mut module_graph =
             ModuleGraph::new(self.source).expect("Failed to create module graph");
 
-        module_graph.build();
+        module_graph.build().unwrap();
+        module_graph.add_prelude_modules();
 
-        dbg!(&module_graph);
+        let sorted = module_graph.sort();
+
+        dbg!(&sorted);
 
         //init_targets();
 
