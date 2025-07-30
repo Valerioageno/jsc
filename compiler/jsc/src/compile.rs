@@ -83,7 +83,6 @@ impl<'a> Compiler<'a> {
             ModuleGraph::new(self.source).expect("Failed to create module graph");
 
         module_graph.build().unwrap();
-
         //module_graph.add_prelude_modules();
 
         let sorted = module_graph.sort();
@@ -103,6 +102,8 @@ impl<'a> Compiler<'a> {
         let codegen = CodeGen::new(&llvm_module);
 
         codegen.visit_program(&program);
+
+        llvm_module.dump();
 
         let mut buffer = MemoryBuffer::default();
         let target_machine = TargetMachine::default();

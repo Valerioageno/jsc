@@ -15,7 +15,7 @@ impl Program {
         Self { modules }
     }
 
-    pub fn visit<'ast>(&'ast self, visitor: &'ast impl visit::AstVisitor<'ast, ()>) {
+    pub fn visit<'ast>(&'ast self, visitor: &'ast impl visit::AstVisitor<'ast, (), ()>) {
         visitor.visit_program(self)
     }
 }

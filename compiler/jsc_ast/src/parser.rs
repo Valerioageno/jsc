@@ -45,13 +45,17 @@ pub fn parse_module(id: &str) -> Module {
     let cm: Lrc<SourceMap> = Default::default();
     let handler = Handler::with_tty_emitter(ColorConfig::Auto, true, false, Some(cm.clone()));
 
-    let fm = cm
-        .load_file(PathBuf::from(id).as_ref())
-        .expect("failed to load test.js");
+    let file = PathBuf::from(id);
+
+    let fm = cm.load_file(file.as_ref()).expect("failed to load file");
+
+    let syntax = match file.extension() {
+        Some(ext) if ext == "ts" => Syntax::Typescript(Default::default()),
+        _ => Syntax::Es(Default::default()),
+    };
 
     let lexer = Lexer::new(
-        // We want to parse ecmascript
-        Syntax::Es(Default::default()),
+        syntax,
         // EsVersion defaults to es5
         Default::default(),
         StringInput::from(&*fm),

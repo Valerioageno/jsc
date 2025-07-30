@@ -1,7 +1,10 @@
+use std::ffi::CString;
+
 use crate::builder::Builder;
 use crate::memory_buffer::MemoryBuffer;
 use crate::module::Module;
 use crate::target_machine::TargetMachine;
+use crate::type_::Type;
 use crate::value::Value;
 use jsc_ast::visit::AstVisitor;
 use llvm_sys::target_machine::{LLVMCodeGenFileType, LLVMTargetMachineEmitToMemoryBuffer};
@@ -57,7 +60,9 @@ impl<'llvm> CodeGen<'llvm> {
     }
 }
 
-impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>> for CodeGen<'llvm> {
+impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Type<'llvm>>>
+    for CodeGen<'llvm>
+{
     fn visit_program(&self, program: &'ast jsc_ast::Program) {
         let main_fn_ret_type = self.module.type_i32();
         let fn_type = self.module.create_fn_types(main_fn_ret_type, &mut []);
@@ -83,22 +88,24 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>> for CodeGen<'llv
     }
 
     fn visit_module_item(&self, module_item: &'ast ast::ModuleItem) {
-        _ = match module_item {
+        match module_item {
             ast::ModuleItem::Stmt(stmt) => self.visit_stmt(stmt),
             ast::ModuleItem::ModuleDecl(_decl) => {
                 todo!("Module item declaration not implemented yet")
             }
-        }
+        };
     }
 
     fn visit_stmts(&self, stmts: &'ast [ast::Stmt]) {
         for stmt in stmts {
-            _ = self.visit_stmt(stmt);
+            self.visit_stmt(stmt);
         }
     }
-    fn visit_stmt(&self, stmt: &'ast ast::Stmt) -> CodegenResult<Value<'llvm>> {
+    fn visit_stmt(&self, stmt: &'ast ast::Stmt) {
         match stmt {
-            ast::Stmt::Expr(expr) => self.visit_expr(expr.expr.as_ref()),
+            ast::Stmt::Expr(expr) => {
+                _ = self.visit_expr(expr.expr.as_ref());
+            }
             ast::Stmt::Decl(decl) => self.visit_decl(decl),
             _ => {
                 todo!(
@@ -109,13 +116,63 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>> for CodeGen<'llv
         }
     }
 
-    fn visit_decl(&self, decl: &'ast ast::Decl) -> CodegenResult<Value<'llvm>> {
+    fn visit_decl(&self, decl: &'ast ast::Decl) {
         match decl {
-            ast::Decl::Var(var_decl) => self.visit_pat(&var_decl.decls[0].name),
+            ast::Decl::Var(var_decl) => {
+                _ = self.visit_pat(&var_decl.decls[0].name);
+            }
+            ast::Decl::Fn(fn_decl) => self.visit_fn_decl(fn_decl),
             _ => {
                 todo!(
                     "visit_decl not implemented for this type of declaration {:?}",
                     decl
+                );
+            }
+        }
+    }
+
+    fn visit_fn_decl(&self, fn_decl: &'ast ast::FnDecl) {
+        if let Some(ret_type) = &fn_decl.function.return_type {
+            let fn_name = CString::new(fn_decl.ident.sym.as_str()).unwrap();
+
+            let ret_type = self.visit_ts_type_ann(ret_type).unwrap();
+
+            // TODO: allow for dynamic arguments
+            let arg_type = self.module.type_i32().value_ref();
+
+            let fn_type = self.module.create_fn_types(ret_type, &mut [arg_type]);
+
+            self.module.add_fn_declaration(fn_type, fn_name.as_c_str());
+
+            return;
+        }
+
+        todo!("Not supported empty type");
+    }
+
+    fn visit_ts_type_ann(&self, return_type: &'ast ast::TsTypeAnn) -> CodegenResult<Type<'llvm>> {
+        self.visit_ts_type(&return_type.type_ann)
+    }
+
+    fn visit_ts_type(&self, ts_type: &'ast ast::TsType) -> CodegenResult<Type<'llvm>> {
+        match ts_type {
+            ast::TsType::TsKeywordType(keywork_type) => self.visit_ts_keyword_type(keywork_type),
+            _ => {
+                todo!("visit_ts_type not implemented for this type {:?}", ts_type);
+            }
+        }
+    }
+
+    fn visit_ts_keyword_type(
+        &self,
+        keyword_type: &'ast ast::TsKeywordType,
+    ) -> CodegenResult<Type<'llvm>> {
+        match keyword_type.kind {
+            ast::TsKeywordTypeKind::TsVoidKeyword => Ok(self.module.type_void()),
+            _ => {
+                todo!(
+                    "visit_ts_keyword_type not implemented for this type {:?}",
+                    keyword_type
                 );
             }
         }
@@ -170,6 +227,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>> for CodeGen<'llv
                     );
                 }
             },
+            // TODO: handle console log from function declaration
             ast::Expr::Call(call_expr) => {
                 if let ast::Callee::Expr(expr) = &call_expr.callee {
                     if let ast::Expr::Member(ref member_expr) = **expr {
