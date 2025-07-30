@@ -30,7 +30,7 @@ impl<'llvm> CodeGen<'llvm> {
     }
 
     pub fn compile_ast(&mut self, program: &jsc_ast::Program) {
-        _ = self.visit_program(program);
+        self.visit_program(program);
         self.dump_module();
     }
 
@@ -83,17 +83,17 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>> for CodeGen<'llv
     }
 
     fn visit_module_item(&self, module_item: &'ast ast::ModuleItem) {
-        match module_item {
+        _ = match module_item {
             ast::ModuleItem::Stmt(stmt) => self.visit_stmt(stmt),
-            ast::ModuleItem::ModuleDecl(decl) => {
+            ast::ModuleItem::ModuleDecl(_decl) => {
                 todo!("Module item declaration not implemented yet")
             }
-        };
+        }
     }
 
     fn visit_stmts(&self, stmts: &'ast [ast::Stmt]) {
         for stmt in stmts {
-            self.visit_stmt(stmt);
+            _ = self.visit_stmt(stmt);
         }
     }
     fn visit_stmt(&self, stmt: &'ast ast::Stmt) -> CodegenResult<Value<'llvm>> {

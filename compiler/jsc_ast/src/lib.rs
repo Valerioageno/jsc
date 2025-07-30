@@ -16,7 +16,7 @@ impl Program {
     }
 
     pub fn visit<'ast>(&'ast self, visitor: &'ast impl visit::AstVisitor<'ast, ()>) {
-        visitor.visit_program(&self)
+        visitor.visit_program(self)
     }
 }
 

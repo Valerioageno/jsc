@@ -1,9 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::env;
 
-use jsc_ast::swc::common::SourceMap;
-use jsc_ast::swc::common::sync::Lrc;
-
 use jsc_ast::parser::{parse_internal_module, parse_module};
 use jsc_ast::swc::ast::{Module as AstModule, ModuleDecl, ModuleItem};
 
@@ -73,7 +70,7 @@ pub enum BuildError {
 
 impl ModuleGraph {
     /// Creates a new `ModuleGraph` with the given root path.
-    pub fn new<'a>(root: &'a str) -> Result<Self, url::ParseError> {
+    pub fn new(root: &str) -> Result<Self, url::ParseError> {
         Ok(ModuleGraph {
             root: ModuleSpecifier::parse(root)?,
             imports: HashMap::new(),
@@ -98,7 +95,7 @@ impl ModuleGraph {
     }
 
     fn build_recursive(graph: &mut Self, id: ModuleSpecifier) -> Result<(), BuildError> {
-        let module = parse_module(&id.path());
+        let module = parse_module(id.path());
 
         graph.add_import(id.clone(), module);
 
@@ -137,9 +134,8 @@ impl ModuleGraph {
                 // Safely unwrap since just added
                 .unwrap();
 
-            if let Module::Js(module) = saved_mod {
-                module.add_import(import_id.clone());
-            }
+            let Module::Js(module) = saved_mod;
+            module.add_import(import_id.clone());
 
             Self::build_recursive(graph, import_id.clone())?;
         }
@@ -154,7 +150,7 @@ impl ModuleGraph {
         _ = self.imports.insert(id.clone(), Module::Js(module));
     }
 
-    fn get_module_mut<'a>(&mut self, id: &'a ModuleSpecifier) -> Option<&mut Module> {
+    fn get_module_mut(&mut self, id: &ModuleSpecifier) -> Option<&mut Module> {
         self.imports.get_mut(id)
     }
 

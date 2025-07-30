@@ -41,7 +41,7 @@ pub fn parse_internal_module(id: &str, source: &str) -> Module {
 }
 
 /// Parse a JavaScript module from a given URL.
-pub fn parse_module<'a>(id: &'a str) -> Module {
+pub fn parse_module(id: &str) -> Module {
     let cm: Lrc<SourceMap> = Default::default();
     let handler = Handler::with_tty_emitter(ColorConfig::Auto, true, false, Some(cm.clone()));
 

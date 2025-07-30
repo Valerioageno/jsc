@@ -19,7 +19,7 @@ pub fn compile_source(entry_point: Option<String>) {
 
     let mut compiler = Compiler::new(Config::default());
 
-    if let Ok(source) = std::fs::read_to_string(&file_path) {
+    if let Ok(_source) = std::fs::read_to_string(&file_path) {
         let file = format!("file://{file_path}");
         compiler.set_source(&file);
 

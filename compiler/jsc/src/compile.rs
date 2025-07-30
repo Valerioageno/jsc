@@ -35,7 +35,6 @@ impl Default for Config<'_> {
 
 pub enum CompilationError {
     MissingSource,
-    FailedAstGeneration,
     FailedToGenerateFile,
     FailedToCreateDistFolder,
     FailedToCreateRuntimeFile,
@@ -48,16 +47,13 @@ impl CompilationError {
             Self::MissingSource => "Missing source",
             Self::FailedToCreateDistFolder => "Failed to create dist folder",
             Self::FailedToGenerateFile => "Failed to generate file",
-            _ => "Unknown error",
         }
     }
 }
 
 impl fmt::Debug for CompilationError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            _ => write!(f, "{}", self.as_str()),
-        }
+        write!(f, "{}", self.as_str())
     }
 }
 
