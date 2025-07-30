@@ -1,5 +1,5 @@
 [package]
-name = "jsc_llvm"
+name = "jsc_llvm_codegen"
 version = "0.1.0"
 edition = "2024"
 

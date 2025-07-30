@@ -25,6 +25,7 @@ pub struct JsModule {
 }
 
 impl JsModule {
+    /// Creates a new `JsModule` with the given id and AST.
     pub fn new(id: ModuleSpecifier, ast: AstModule) -> Self {
         JsModule {
             id,
@@ -33,8 +34,14 @@ impl JsModule {
         }
     }
 
+    /// Add an import to the module.
     pub fn add_import(&mut self, id: ModuleSpecifier) -> bool {
         self.imports.insert(id)
+    }
+
+    /// Get the module's ast.
+    pub fn ast(&self) -> &AstModule {
+        &self.ast
     }
 }
 

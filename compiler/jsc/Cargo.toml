@@ -11,7 +11,10 @@ path = "src/lib.rs"
 chrono = "0.4.41"
 clap = {version = "4.5.39", features = ["derive"]}
 
+jsc_ast = { path = "../jsc_ast" }
 jsc_graph = { path = "../jsc_graph" }
+jsc_llvm_codegen = { path = "../jsc_llvm_codegen" }
+jsc_linker = { path = "../jsc_linker" }
 
 [build-dependencies]
 glob = "0.3.2"
