@@ -1,4 +1,4 @@
-# JSC - The Javascript Compiler
+# JSC - The JavaScript Compiler
 
 ![CI workflow](https://github.com/Valerioageno/jsc/actions/workflows/CI.yml/badge.svg)
 
