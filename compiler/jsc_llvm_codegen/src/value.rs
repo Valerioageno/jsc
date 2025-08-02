@@ -18,7 +18,7 @@ use std::marker::PhantomData;
 /// watch it and listen to RAUW and Destroy events. See llvm/IR/ValueHandle.h for details.
 ///
 /// Source: https://llvm.org/doxygen/classllvm_1_1Value.html#details
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 #[repr(transparent)]
 pub struct Value<'llvm>(LLVMValueRef, PhantomData<&'llvm ()>);
 

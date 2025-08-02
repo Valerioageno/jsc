@@ -21,6 +21,8 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
 
         self.visit_modules(&program.modules);
 
+        self.builder.pos_at_end(main_block);
+
         self.builder.ret(self.module.type_i32().const_i32(0));
     }
 
@@ -56,6 +58,9 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 _ = self.visit_expr(expr.expr.as_ref());
             }
             ast::Stmt::Decl(decl) => self.visit_decl(decl),
+            ast::Stmt::Block(block) => {
+                _ = self.visit_block_stmt(&block);
+            }
             _ => {
                 todo!(
                     "visit_stmt not implemented for this type of statement {:?}",
@@ -63,6 +68,10 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 );
             }
         }
+    }
+
+    fn visit_block_stmt(&self, block: &'ast ast::BlockStmt) {
+        self.visit_stmts(&block.stmts);
     }
 
     fn visit_decl(&self, decl: &'ast ast::Decl) {
@@ -91,7 +100,31 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
 
             let fn_type = self.module.create_fn_types(ret_type, &mut [arg_type]);
 
-            self.module.add_fn_declaration(fn_type, fn_name.as_c_str());
+            // If the function is simply declared (without a body) we write the function
+            // declaration in the LLVM module as if the function is defined in another
+            // object file that will be linked ad link time.
+            //
+            // Declared functions are supposed to define jsc built-in functions developed the runtime.
+            //
+            // Example:
+            // ```ts
+            // declare function console_log(...args: any[]): void;
+            // ```
+            if fn_decl.declare {
+                self.module.add_fn_declaration(fn_type, fn_name.as_c_str());
+            } else {
+                let fn_body = self.module.add_fn_definition(fn_type, fn_name.as_c_str());
+
+                let prev_bb = self.builder.get_insert_block();
+                self.builder.pos_at_end(fn_body);
+
+                if let Some(body) = &fn_decl.function.body {
+                    self.visit_block_stmt(body);
+                    self.builder.ret(self.module.type_void().const_void());
+
+                    self.builder.pos_at_end(prev_bb);
+                }
+            }
 
             return;
         }
@@ -176,57 +209,60 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                     );
                 }
             },
-            // TODO: handle console log from function declaration
             ast::Expr::Call(call_expr) => {
-                if let ast::Callee::Expr(expr) = &call_expr.callee {
-                    if let ast::Expr::Member(ref member_expr) = **expr {
-                        if let ast::Expr::Ident(ref id) = *member_expr.obj {
-                            if let ast::MemberProp::Ident(ref prop) = member_expr.prop {
-                                if id.sym == "console" && prop.sym == "log" {
-                                    let ret_type = self.module.type_void();
-                                    let arg_type = self.module.type_i32().value_ref();
+                let first_arg = call_expr
+                    .args
+                    .first()
+                    .expect("function should have at least one argument")
+                    .expr
+                    .as_ref();
 
-                                    let fn_type =
-                                        self.module.create_fn_types(ret_type, &mut [arg_type]);
-
-                                    let console_log =
-                                        self.module.add_fn_declaration(fn_type, c"console_log");
-
-                                    let first_arg = call_expr
-                                        .args
-                                        .first()
-                                        .expect("console_log should have at least one argument")
-                                        .expr
-                                        .as_ref();
-
-                                    let first_arg: u64 = match first_arg {
-                                        ast::Expr::Lit(val) => {
-                                            if let ast::Lit::Num(int) = val {
-                                                int.value as u64
-                                            } else {
-                                                todo!("console.log argument should be a number")
-                                            }
-                                        }
-                                        _ => 10,
-                                    };
-                                    let arg = self.module.type_i32().const_i32(first_arg);
-
-                                    self.builder.fn_call(
-                                        c"console_log",
-                                        fn_type,
-                                        console_log,
-                                        &mut [arg.value_ref()],
-                                    );
-
-                                    return Ok(console_log.value());
-                                };
-                            }
+                let first_arg: u64 = match first_arg {
+                    ast::Expr::Lit(val) => {
+                        if let ast::Lit::Num(int) = val {
+                            int.value as u64
+                        } else {
+                            todo!("console.log argument should be a number")
                         }
                     }
-                    return Err("Only console.log expression are callable".to_string());
+                    _ => 10,
+                };
+                let arg = self.module.type_i32().const_i32(first_arg);
+
+                let fn_name = match &call_expr.callee {
+                    ast::Callee::Expr(expr) => {
+                        if let ast::Expr::Ident(ident) = expr.as_ref() {
+                            CString::new(ident.sym.as_str())
+                                .expect("Failed to convert identifier to CString")
+                        } else {
+                            todo!("callee should be an identifier for function calls");
+                        }
+                    }
+                    _ => {
+                        todo!("only identifier are supported for function calls");
+                    }
                 };
 
-                Err("Only console.log expression are callable".to_string())
+                let function = self
+                    .module
+                    .get_named_function(fn_name.as_c_str())
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "Function {} not found in the module",
+                            fn_name.to_string_lossy()
+                        )
+                    });
+
+                let fn_type = function.get_function_type();
+
+                self.builder.fn_call(
+                    fn_name.as_c_str(),
+                    fn_type,
+                    function,
+                    &mut [arg.value_ref()],
+                );
+
+                Ok(function.value())
             }
             _ => {
                 todo!(

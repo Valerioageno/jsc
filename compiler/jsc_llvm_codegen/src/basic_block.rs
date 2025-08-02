@@ -1,3 +1,4 @@
+use llvm_sys::core::LLVMGetBasicBlockName;
 use llvm_sys::prelude::LLVMBasicBlockRef;
 use std::marker::PhantomData;
 
@@ -27,5 +28,15 @@ impl<'llvm> BasicBlock<'llvm> {
     /// Get the underlying LLVM Basic Block reference.
     pub fn value_ref(self) -> LLVMBasicBlockRef {
         self.0
+    }
+
+    /// Get the basic block name
+    pub fn name(&self) -> String {
+        unsafe {
+            let name_ptr = llvm_sys::core::LLVMGetBasicBlockName(self.value_ref());
+            std::ffi::CStr::from_ptr(name_ptr)
+                .to_string_lossy()
+                .into_owned()
+        }
     }
 }

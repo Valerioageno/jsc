@@ -6,8 +6,9 @@ use crate::type_::Type;
 use llvm_sys::core::{
     LLVMAddFunction, LLVMAppendBasicBlockInContext, LLVMContextCreate, LLVMContextDispose,
     LLVMDisposeModule, LLVMDoubleTypeInContext, LLVMDumpModule, LLVMFunctionType,
-    LLVMInt32TypeInContext, LLVMInt64TypeInContext, LLVMModuleCreateWithNameInContext,
-    LLVMPrintModuleToString, LLVMSetTarget, LLVMVoidTypeInContext,
+    LLVMGetNamedFunction, LLVMInt32TypeInContext, LLVMInt64TypeInContext,
+    LLVMModuleCreateWithNameInContext, LLVMPrintModuleToString, LLVMSetTarget,
+    LLVMVoidTypeInContext,
 };
 
 use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef, LLVMTypeRef};
@@ -42,14 +43,30 @@ impl<'llvm> Module {
 
     /// Append a Basic Block to the end of the function referenced by the value reference
     /// `fn_value`.
-    pub fn append_basic_block(&'llvm self, fn_value: FnValue<'llvm>) -> BasicBlock<'llvm> {
+    pub fn append_basic_block(
+        &'llvm self,
+        fn_value: FnValue<'llvm>,
+        block_name: &CStr,
+    ) -> BasicBlock<'llvm> {
         let block = unsafe {
-            LLVMAppendBasicBlockInContext(self.ctx, fn_value.value_ref(), c"block".as_ptr())
+            LLVMAppendBasicBlockInContext(self.ctx, fn_value.value_ref(), block_name.as_ptr())
         };
 
         BasicBlock::new(block)
     }
 
+    /// Get a function by its name from the module.
+    pub fn get_named_function(&'llvm self, fn_name: &CStr) -> Option<FnValue<'llvm>> {
+        let value_ref = unsafe { LLVMGetNamedFunction(self.module, fn_name.as_ptr()) };
+
+        if value_ref.is_null() {
+            None
+        } else {
+            Some(FnValue::new(value_ref))
+        }
+    }
+
+    /// Returns a string representation of the module's contents.
     pub fn print(&self) -> String {
         unsafe {
             let str_ptr = LLVMPrintModuleToString(self.module);
@@ -78,7 +95,7 @@ impl<'llvm> Module {
         fn_name: &CStr,
     ) -> BasicBlock<'llvm> {
         let fn_value = self.add_fn_declaration(fn_type, fn_name);
-        self.append_basic_block(fn_value)
+        self.append_basic_block(fn_value, fn_name)
     }
 
     /// Create all the types related to a function definition

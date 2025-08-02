@@ -11,22 +11,25 @@ pub struct CodeGen<'llvm> {
 }
 
 impl<'llvm> CodeGen<'llvm> {
+    /// Create a new `CodeGen` instance with the provided LLVM module.
     pub fn new(module: &'llvm Module) -> Self {
         let builder = Builder::from(module);
         CodeGen { module, builder }
     }
 
+    /// Print the LLVM IR of the module to stdout.
     pub fn dump_module(&self) {
         self.module.dump();
     }
 
+    /// Print the LLVM IR of the module as a string.
     pub fn print_module(&self) -> String {
         self.module.print()
     }
 
+    /// Compile the provided AST program into LLVM IR.
     pub fn compile_ast(&mut self, program: &jsc_ast::Program) {
         self.visit_program(program);
-        self.dump_module();
     }
 
     /// Compile the current module to an object file and write it to the provided `buffer`.

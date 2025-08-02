@@ -31,7 +31,7 @@ pub fn run_cli() {
             if let Some(input) = &cli.compile_args.input {
                 compile_source(Some(input.clone()));
             } else {
-                compile_source(Some("index.js".to_string()));
+                compile_source(Some("index.ts".to_string()));
             }
         }
         Some(Command::Compile(args)) => {

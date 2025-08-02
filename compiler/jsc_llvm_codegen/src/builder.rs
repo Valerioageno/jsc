@@ -5,7 +5,7 @@ use crate::type_::Type;
 use crate::value::Value;
 use llvm_sys::core::{
     LLVMBuildAlloca, LLVMBuildCall2, LLVMBuildFAdd, LLVMBuildRet, LLVMBuildStore,
-    LLVMCreateBuilderInContext, LLVMDisposeBuilder, LLVMPositionBuilderAtEnd,
+    LLVMCreateBuilderInContext, LLVMDisposeBuilder, LLVMGetInsertBlock, LLVMPositionBuilderAtEnd,
 };
 
 use llvm_sys::prelude::{LLVMBuilderRef, LLVMValueRef};
@@ -61,7 +61,12 @@ impl<'llvm> Builder<'llvm> {
         Value::new(value)
     }
 
-    /// Add the IR call to the specified function
+    /// Get the current insert block of the builder.
+    pub fn get_insert_block(&self) -> BasicBlock<'llvm> {
+        unsafe { BasicBlock::new(LLVMGetInsertBlock(self.builder)) }
+    }
+
+    /// Add a function call instruction to the IR.
     pub fn fn_call(
         &self,
         name: &CStr,

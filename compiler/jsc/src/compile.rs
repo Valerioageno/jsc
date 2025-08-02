@@ -103,7 +103,7 @@ impl<'a> Compiler<'a> {
 
         codegen.visit_program(&program);
 
-        llvm_module.dump();
+        codegen.dump_module();
 
         let mut buffer = MemoryBuffer::default();
         let target_machine = TargetMachine::default();

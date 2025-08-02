@@ -6,6 +6,7 @@ pub mod visit;
 /// We don't use the `swc` crate directly here, but rather define our own representation
 /// since we don't support the `Script` case + our representation is simply a sorted
 /// array of `Module` items.
+#[derive(Debug)]
 pub struct Program {
     pub modules: Vec<swc::ast::Module>,
 }

@@ -13,7 +13,7 @@ use std::marker::PhantomData;
 /// Type and in derived classes. Once allocated, Types are never free'd.
 ///
 /// Source: https://llvm.org/doxygen/classllvm_1_1Type.html#details
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, Debug)]
 #[repr(transparent)]
 pub struct Type<'llvm>(LLVMTypeRef, PhantomData<&'llvm ()>);
 
@@ -46,5 +46,11 @@ impl<'llvm> Type<'llvm> {
     pub fn const_i64(self, n: u64) -> Value<'llvm> {
         let value_ref = unsafe { LLVMConstInt(self.0, n, 0) }; // Assuming i32 is represented as a float
         Value::new(value_ref)
+    }
+
+    /// Get a value reference representing the const `void` type.
+    pub fn const_void(self) -> Value<'llvm> {
+        // In LLVM, void is represented as a null pointer.
+        Value::new(std::ptr::null_mut())
     }
 }
