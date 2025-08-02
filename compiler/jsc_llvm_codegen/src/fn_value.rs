@@ -1,13 +1,9 @@
 use crate::type_::Type;
 use crate::value::Value;
-use llvm_sys::core::LLVMDisposeMessage;
-use llvm_sys::core::LLVMGetTypeAttributeValue;
 use llvm_sys::core::LLVMGlobalGetValueType;
-use llvm_sys::core::LLVMPrintTypeToString;
-use std::ffi::CStr;
 use std::ops::Deref;
 
-use llvm_sys::core::{LLVMDumpValue, LLVMGetElementType, LLVMTypeOf};
+use llvm_sys::core::LLVMDumpValue;
 use llvm_sys::prelude::LLVMValueRef;
 
 #[derive(Copy, Clone, Debug)]

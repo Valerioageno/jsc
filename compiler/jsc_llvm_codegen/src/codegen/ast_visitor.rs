@@ -59,7 +59,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             }
             ast::Stmt::Decl(decl) => self.visit_decl(decl),
             ast::Stmt::Block(block) => {
-                _ = self.visit_block_stmt(&block);
+                self.visit_block_stmt(block);
             }
             _ => {
                 todo!(

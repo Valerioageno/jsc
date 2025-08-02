@@ -1,4 +1,3 @@
-use llvm_sys::core::LLVMGetBasicBlockName;
 use llvm_sys::prelude::LLVMBasicBlockRef;
 use std::marker::PhantomData;
 
