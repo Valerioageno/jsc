@@ -8,15 +8,15 @@ pub mod visit;
 /// array of `Module` items.
 #[derive(Debug)]
 pub struct Program {
-    pub modules: Vec<swc::ast::Module>,
+    pub modules: Vec<(String, swc::ast::Module)>,
 }
 
 impl Program {
-    pub fn new(modules: Vec<swc::ast::Module>) -> Self {
+    pub fn new(modules: Vec<(String, swc::ast::Module)>) -> Self {
         Self { modules }
     }
 
-    pub fn visit<'ast>(&'ast self, visitor: &'ast impl visit::AstVisitor<'ast, (), ()>) {
+    pub fn visit<'ast>(&'ast self, visitor: &'ast mut impl visit::AstVisitor<'ast, (), ()>) {
         visitor.visit_program(self)
     }
 }

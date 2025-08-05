@@ -156,7 +156,7 @@ impl ModuleGraph {
 
     /// Performs a topological sort of the modules in the graph,
     /// starting from the leaf nodes and progressing towards the root module.
-    pub fn sort(&self) -> Vec<Module> {
+    pub fn sort(&self) -> Vec<(String, Module)> {
         let mut sorted = Vec::new();
         let mut visited = HashSet::new();
 
@@ -164,7 +164,7 @@ impl ModuleGraph {
             module: &Module,
             graph: &ModuleGraph,
             visited: &mut HashSet<ModuleSpecifier>,
-            sorted: &mut Vec<Module>,
+            sorted: &mut Vec<(String, Module)>,
         ) {
             match module {
                 Module::Js(js_module) => {
@@ -174,7 +174,20 @@ impl ModuleGraph {
                                 visit(imported_module, graph, visited, sorted);
                             }
                         }
-                        sorted.push(module.clone());
+                        // Internal module
+                        if js_module.id.scheme() == "jsc" {
+                            sorted.push((
+                                js_module
+                                    .id
+                                    .domain()
+                                    // Safe unwrap since we control the scheme
+                                    .unwrap()
+                                    .to_string(),
+                                module.clone(),
+                            ));
+                        } else {
+                            sorted.push((js_module.id.path().to_string(), module.clone()));
+                        }
                     }
                 }
             }

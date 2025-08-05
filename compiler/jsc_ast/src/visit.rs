@@ -4,10 +4,11 @@ use swc_ecma_ast as ast;
 ///
 /// This trait allows for custom return type which is useful for codegeneration.
 pub trait AstVisitor<'ast, ReturnValue, ReturnType>: Sized {
-    fn visit_program(&self, program: &'ast crate::Program);
+    fn visit_program(&mut self, program: &'ast crate::Program);
     fn visit_module_item(&self, module_item: &'ast ast::ModuleItem);
-    fn visit_modules(&self, modules: &'ast [ast::Module]);
+    fn visit_modules(&mut self, modules: &'ast [(String, ast::Module)]);
     fn visit_module(&self, module: &'ast ast::Module);
+    fn visit_module_decl(&self, _decl: &'ast ast::ModuleDecl);
     fn visit_stmts(&self, stmts: &'ast [ast::Stmt]);
     fn visit_stmt(&self, stmt: &'ast ast::Stmt);
     fn visit_decl(&self, decl: &'ast ast::Decl);
@@ -16,6 +17,7 @@ pub trait AstVisitor<'ast, ReturnValue, ReturnType>: Sized {
     fn visit_expr(&self, expr: &'ast ast::Expr) -> ReturnValue;
     fn visit_pat(&self, pat: &'ast ast::Pat) -> ReturnValue;
     fn visit_block_stmt(&self, stmts: &'ast ast::BlockStmt);
+    fn visit_member_expr(&self, member_expr: &'ast ast::MemberExpr) -> ReturnValue;
 
     /// Function declarations defined in typescript are considered
     /// function to be mapped at link time.

@@ -5,4 +5,6 @@ edition = "2024"
 
 [dependencies]
 jsc_ast = { path = "../jsc_ast" }
+
+libc = "0.2.174"
 llvm-sys = "201.0.0" 

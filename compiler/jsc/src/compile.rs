@@ -83,23 +83,23 @@ impl<'a> Compiler<'a> {
             ModuleGraph::new(self.source).expect("Failed to create module graph");
 
         module_graph.build().unwrap();
-        //module_graph.add_prelude_modules();
+        module_graph.add_prelude_modules();
 
         let sorted = module_graph.sort();
 
         let modules = sorted
             .iter()
-            .map(|m| match m {
-                jsc_graph::Module::Js(module) => module.ast().clone(),
+            .map(|(name, m)| match m {
+                jsc_graph::Module::Js(module) => (name.to_owned(), module.ast().clone()),
             })
-            .collect::<Vec<jsc_ast::swc::ast::Module>>();
+            .collect::<Vec<(String, jsc_ast::swc::ast::Module)>>();
 
         let program = jsc_ast::Program::new(modules);
 
         init_targets();
 
         let llvm_module = Module::new();
-        let codegen = CodeGen::new(&llvm_module);
+        let mut codegen = CodeGen::new(&llvm_module);
 
         codegen.visit_program(&program);
 

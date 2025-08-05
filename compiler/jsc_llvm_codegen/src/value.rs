@@ -1,6 +1,8 @@
-use llvm_sys::core::LLVMDumpValue;
+use llvm_sys::core::{LLVMDumpValue, LLVMGetValueName2};
 use llvm_sys::prelude::LLVMValueRef;
 use std::marker::PhantomData;
+
+use std::ffi::CString;
 
 /// LLVM Value Representation.
 ///
@@ -36,5 +38,18 @@ impl<'llvm> Value<'llvm> {
     /// Dump the LLVM Value to stdout.
     pub fn dump(&self) {
         unsafe { LLVMDumpValue(self.value_ref()) };
+    }
+
+    pub fn name(&self) -> Option<CString> {
+        unsafe {
+            let mut len: libc::size_t = 0;
+            let name_ptr = LLVMGetValueName2(self.value_ref(), &mut len);
+            if name_ptr.is_null() || len == 0 {
+                None
+            } else {
+                let name_slice = std::slice::from_raw_parts(name_ptr as *const u8, len as usize);
+                Some(CString::new(name_slice).unwrap())
+            }
+        }
     }
 }

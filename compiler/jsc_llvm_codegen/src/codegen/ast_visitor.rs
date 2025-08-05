@@ -1,9 +1,11 @@
 use crate::codegen::CodeGen;
-use std::ffi::CString;
+use std::ffi::{CStr, CString};
 
 use crate::type_::Type;
 use crate::value::Value;
 use jsc_ast::visit::AstVisitor;
+
+use super::symbol_table::Symbol;
 
 use jsc_ast::swc::ast;
 
@@ -12,7 +14,7 @@ type CodegenResult<T> = Result<T, String>;
 impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Type<'llvm>>>
     for CodeGen<'llvm>
 {
-    fn visit_program(&self, program: &'ast jsc_ast::Program) {
+    fn visit_program(&mut self, program: &'ast jsc_ast::Program) {
         let main_fn_ret_type = self.module.type_i32();
         let fn_type = self.module.create_fn_types(main_fn_ret_type, &mut []);
         // In order to keep the program simple as a script the whole program is a basic block.
@@ -26,9 +28,22 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         self.builder.ret(self.module.type_i32().const_i32(0));
     }
 
-    fn visit_modules(&self, modules: &'ast [ast::Module]) {
-        for module in modules {
+    fn visit_modules(&mut self, modules: &'ast [(String, ast::Module)]) {
+        for (name, module) in modules {
+            let parent_scope = self.enter_scope();
+
+            let symbol = Symbol::Module {
+                name: name.to_string(),
+                symbols: self.current_scope.clone(),
+            };
+
+            parent_scope
+                .borrow_mut()
+                .add_symbol(name.to_string(), symbol);
+
             self.visit_module(module);
+
+            _ = self.exit_scope();
         }
     }
 
@@ -41,10 +56,22 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
     fn visit_module_item(&self, module_item: &'ast ast::ModuleItem) {
         match module_item {
             ast::ModuleItem::Stmt(stmt) => self.visit_stmt(stmt),
-            ast::ModuleItem::ModuleDecl(_decl) => {
-                todo!("Module item declaration not implemented yet")
+            ast::ModuleItem::ModuleDecl(_decl) => self.visit_module_decl(_decl),
+        }
+    }
+
+    fn visit_module_decl(&self, decl: &'ast ast::ModuleDecl) {
+        match decl {
+            ast::ModuleDecl::ExportDecl(export_decl) => {
+                self.visit_decl(&export_decl.decl);
             }
-        };
+            _ => {
+                todo!(
+                    "visit_module_decl not implemented for this type of declaration {:?}",
+                    decl
+                );
+            }
+        }
     }
 
     fn visit_stmts(&self, stmts: &'ast [ast::Stmt]) {
@@ -52,6 +79,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             self.visit_stmt(stmt);
         }
     }
+
     fn visit_stmt(&self, stmt: &'ast ast::Stmt) {
         match stmt {
             ast::Stmt::Expr(expr) => {
@@ -92,6 +120,13 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
     fn visit_fn_decl(&self, fn_decl: &'ast ast::FnDecl) {
         if let Some(ret_type) = &fn_decl.function.return_type {
             let fn_name = CString::new(fn_decl.ident.sym.as_str()).unwrap();
+
+            self.current_scope.borrow_mut().add_symbol(
+                fn_decl.ident.sym.to_string(),
+                Symbol::Function {
+                    name: fn_name.to_string_lossy().to_string(),
+                },
+            );
 
             let ret_type = self.visit_ts_type_ann(ret_type).unwrap();
 
@@ -178,6 +213,47 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         }
     }
 
+    fn visit_member_expr(&self, member_expr: &'ast ast::MemberExpr) -> CodegenResult<Value<'llvm>> {
+        let symbol_table = self.current_scope.borrow();
+
+        let id = match (*member_expr.obj).clone() {
+            ast::Expr::Ident(ident) => ident.sym.to_string(),
+            _ => {
+                todo!(
+                    "visit_member_expr not implemented for this type of expression {:?}",
+                    member_expr.obj
+                );
+            }
+        };
+        if let Some(sy) = symbol_table.get_symbol(id) {
+            match sy {
+                Symbol::Module { name: _, symbols } => {
+                    let prop = match &member_expr.prop {
+                        ast::MemberProp::Ident(ident) => ident.sym.to_string(),
+                        _ => {
+                            todo!(
+                                "visit_member_expr not implemented for this type of member property {:?}",
+                                member_expr.prop
+                            );
+                        }
+                    };
+                    let sym = symbols.clone().borrow().get_symbol(prop).unwrap();
+                    unsafe {
+                        self.module
+                            .get_named_function(CStr::from_ptr(sym.name().as_ptr() as *const i8))
+                            .map(|fn_value| fn_value.value())
+                            .ok_or_else(|| "Function not found in the module".to_string())
+                    }
+                }
+                _ => {
+                    panic!("Symbol is not a module");
+                }
+            }
+        } else {
+            panic!("Symbol not found in the current scope");
+        }
+    }
+
     fn visit_ident(&self, _ident: &'ast ast::Ident) -> CodegenResult<Value<'llvm>> {
         todo!("visit_ident not implemented yet")
     }
@@ -230,14 +306,16 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 let arg = self.module.type_i32().const_i32(first_arg);
 
                 let fn_name = match &call_expr.callee {
-                    ast::Callee::Expr(expr) => {
-                        if let ast::Expr::Ident(ident) = expr.as_ref() {
-                            CString::new(ident.sym.as_str())
-                                .expect("Failed to convert identifier to CString")
-                        } else {
-                            todo!("callee should be an identifier for function calls");
+                    ast::Callee::Expr(expr) => match expr.as_ref() {
+                        ast::Expr::Ident(ident) => CString::new(ident.sym.as_str())
+                            .expect("Failed to convert identifier to CString"),
+                        ast::Expr::Member(member) => {
+                            self.visit_member_expr(member)?.name().unwrap()
                         }
-                    }
+                        _ => {
+                            todo!("only expressions are supported for function calls");
+                        }
+                    },
                     _ => {
                         todo!("only identifier are supported for function calls");
                     }
