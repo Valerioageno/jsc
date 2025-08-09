@@ -26,9 +26,10 @@ echo \"alias watch='~/../jsc/scripts/watch.sh'\" >> ~/.bashrc && \
 echo \"alias jsc='~/../jsc/target/debug/jsc'\" >> ~/.bashrc && \
 source ~/.bashrc"
 
+RUN ["/bin/bash", "-c", "apt-get install -y vim valgrind"]
+
 WORKDIR /jsc
 COPY . .
 
 ENV PATH=/jsc/target/debug:$PATH
 
-RUN ["/bin/bash", "-c", "apt-get install -y vim valgrind"]
