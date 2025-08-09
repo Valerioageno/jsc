@@ -2,7 +2,7 @@
 resolver = "2"
 members = [
 		"compiler/jsc", 
-		"compiler/jsc_ast", 
+		"compiler/jsc_ast",  
 		"compiler/jsc_graph", 
 		"compiler/jsc_linker", 
 		"compiler/jsc_lld", 

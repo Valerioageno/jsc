@@ -333,6 +333,14 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
 
                 let fn_type = function.get_function_type();
 
+                let fn_ret_type = fn_type.get_ret_type();
+
+                let fn_name = if fn_ret_type.is_void() {
+                    CString::new("").expect("Failed to convert to CString")
+                } else {
+                    fn_name
+                };
+
                 self.builder.fn_call(
                     fn_name.as_c_str(),
                     fn_type,

@@ -69,6 +69,8 @@ impl<'llvm> Builder<'llvm> {
     /// Add a function call instruction to the IR.
     pub fn fn_call(
         &self,
+        // The name of the returned value on the stack. Should be and empty string if the return type
+        // of the function is `void`.
         name: &CStr,
         fn_type: Type<'llvm>,
         fn_value: FnValue<'llvm>,

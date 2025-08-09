@@ -1,37 +1,14 @@
+use crate::cli::{CompileArgs, OptLevel};
 use jsc_ast::visit::AstVisitor;
 use jsc_graph::ModuleGraph;
 use jsc_llvm_codegen::codegen::CodeGen;
 use jsc_llvm_codegen::memory_buffer::MemoryBuffer;
 use jsc_llvm_codegen::module::Module;
 use jsc_llvm_codegen::target_machine::{TargetMachine, init_targets};
+use std::fmt;
 use std::path::PathBuf;
-use std::{env, fmt};
 
 const RUNTIME_OBJ_FILE: &[u8] = include_bytes!("../jsc_runtime.o");
-
-/// Configure the compilation output
-pub struct Config<'a> {
-    folder_name: PathBuf,
-    executable_name: &'a str,
-}
-
-impl Default for Config<'_> {
-    fn default() -> Self {
-        match env::current_dir() {
-            Ok(current_dir) => Config {
-                folder_name: current_dir.join("dist"),
-                executable_name: "app",
-            },
-            Err(_e) => {
-                eprint!("Failed to read the current directory");
-                Config {
-                    folder_name: PathBuf::from("dist"),
-                    executable_name: "app",
-                }
-            }
-        }
-    }
-}
 
 pub enum CompilationError {
     MissingSource,
@@ -57,21 +34,55 @@ impl fmt::Debug for CompilationError {
     }
 }
 
-pub struct Compiler<'a> {
-    config: Config<'a>,
-    /// The string representing the source code of the entry point file
+pub struct Compiler {
+    /// The output folder where the compiled files will be placed
+    output_folder: PathBuf,
+    /// The name of the executable to be generated (within the output folder)
+    executable_name: String,
+    /// The path representing the source code of the entry point file
     /// Modules will be resolved by the compiler
-    source: &'a str,
+    source: String,
+    /// The optimization level for the code generation
+    otp_level: OptLevel,
 }
 
-impl<'a> Compiler<'a> {
+impl Compiler {
     /// Create a new Compiler struct
-    pub fn new(config: Config<'a>) -> Self {
-        Self { config, source: "" }
-    }
+    pub fn new(config: &CompileArgs) -> Self {
+        let current_dir = std::env::current_dir().unwrap_or_else(|_| {
+            eprintln!("Failed to get current directory");
+            std::process::exit(1);
+        });
 
-    pub fn set_source(&mut self, source: &'a str) {
-        self.source = source;
+        let output_path = current_dir.join(PathBuf::from(&config.output));
+
+        let output_folder = output_path
+            .parent()
+            .unwrap_or_else(|| {
+                eprintln!("Failed to get output folder");
+                std::process::exit(1);
+            })
+            .to_owned();
+
+        let executable_name = output_path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("app")
+            .to_string();
+
+        let source = format!(
+            "file://{}",
+            current_dir
+                .join(PathBuf::from(&config.input))
+                .to_string_lossy()
+        );
+
+        Self {
+            output_folder,
+            executable_name,
+            source,
+            otp_level: config.codegen.opt_level,
+        }
     }
 
     pub fn compile(&self) -> Result<(), CompilationError> {
@@ -80,7 +91,7 @@ impl<'a> Compiler<'a> {
         }
 
         let mut module_graph =
-            ModuleGraph::new(self.source).expect("Failed to create module graph");
+            ModuleGraph::new(&self.source).expect("Failed to create module graph");
 
         module_graph.build().unwrap();
         module_graph.add_prelude_modules();
@@ -103,28 +114,29 @@ impl<'a> Compiler<'a> {
 
         codegen.visit_program(&program);
 
-        codegen.dump_module();
-
         let mut buffer = MemoryBuffer::default();
         let target_machine = TargetMachine::default();
 
+        codegen.run_optimization_passes(&target_machine, self.otp_level.into());
+
+        codegen.dump_module();
         codegen.compile_to_obj(&mut buffer, target_machine);
 
-        if !self.config.folder_name.exists() {
-            if let Err(_e) = std::fs::create_dir(&self.config.folder_name) {
+        if !self.output_folder.exists() {
+            if let Err(_e) = std::fs::create_dir(&self.output_folder) {
                 return Err(CompilationError::FailedToCreateDistFolder);
             }
         }
 
         self.generate_runtime_source()?;
 
-        let tmp_dir = self.config.folder_name.join("tmp");
+        let tmp_dir = self.output_folder.join("tmp");
 
         if let Err(_e) = std::fs::write(tmp_dir.join("program.o"), buffer.bytes()) {
             return Err(CompilationError::FailedToGenerateFile);
         }
 
-        let out_file = self.config.folder_name.join(self.config.executable_name);
+        let out_file = self.output_folder.join(&self.executable_name);
 
         _ = jsc_linker::link_elf(vec![
             "ld.lld",
@@ -146,7 +158,7 @@ impl<'a> Compiler<'a> {
     fn generate_runtime_source(&self) -> Result<(), CompilationError> {
         const RUNTIME_FILE: &str = "runtime.o";
 
-        let tmp_dir = self.config.folder_name.join("tmp");
+        let tmp_dir = self.output_folder.join("tmp");
 
         if !tmp_dir.exists() {
             if let Err(_e) = std::fs::create_dir(&tmp_dir) {
@@ -163,11 +175,5 @@ impl<'a> Compiler<'a> {
         }
 
         Ok(())
-    }
-}
-
-impl Default for Compiler<'_> {
-    fn default() -> Self {
-        Compiler::new(Config::default())
     }
 }

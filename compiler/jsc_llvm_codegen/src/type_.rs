@@ -1,5 +1,8 @@
 use crate::value::Value;
-use llvm_sys::core::{LLVMConstInt, LLVMConstReal, LLVMDumpType};
+use llvm_sys::LLVMTypeKind::LLVMVoidTypeKind;
+use llvm_sys::core::{
+    LLVMConstInt, LLVMConstReal, LLVMDumpType, LLVMGetReturnType, LLVMGetTypeKind,
+};
 use llvm_sys::prelude::LLVMTypeRef;
 use std::marker::PhantomData;
 
@@ -30,6 +33,19 @@ impl<'llvm> Type<'llvm> {
 
     pub fn value_ref(self) -> LLVMTypeRef {
         self.0
+    }
+
+    /// Get the return type of a function type.
+    pub fn get_ret_type(self) -> Type<'llvm> {
+        unsafe {
+            let ret_type = LLVMGetReturnType(self.0);
+            Type::new(ret_type)
+        }
+    }
+
+    /// Check if the type is a void type.
+    pub fn is_void(self) -> bool {
+        unsafe { LLVMVoidTypeKind == LLVMGetTypeKind(self.0) }
     }
 
     /// Get a value reference representing the const `f64` value.

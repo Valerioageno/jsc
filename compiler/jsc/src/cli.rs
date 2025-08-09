@@ -1,5 +1,11 @@
-use crate::commands::compile_source;
-use clap::{Args, Parser, Subcommand};
+use crate::compile::Compiler;
+use clap::{Args, Parser, Subcommand, ValueEnum};
+
+#[derive(Subcommand, Debug)]
+enum Command {
+    /// Compile the given file to executable (default command)
+    Compile(CompileArgs),
+}
 
 #[derive(Parser, Debug)]
 #[command(version, about = "The JavaScript compiler", long_about = None)]
@@ -10,32 +16,101 @@ struct Cli {
     command: Option<Command>,
 }
 
-#[derive(Subcommand, Debug)]
-enum Command {
-    /// Compile the given file to executable
-    Compile(CompileArgs),
+/// Represents the optimization levels for code generation
+#[derive(Default, Debug, Copy, Clone, ValueEnum)]
+pub enum OptLevel {
+    /// Optimization level 1 (less aggressive)
+    #[default]
+    O1,
+    /// Optimization level 2 (mid)
+    O2,
+    /// Optimization level 3 (most aggressive)
+    O3,
+}
+
+impl TryFrom<&str> for OptLevel {
+    type Error = String;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        match value {
+            "O1" => Ok(OptLevel::O1),
+            "O2" => Ok(OptLevel::O2),
+            "O3" => Ok(OptLevel::O3),
+            _ => Err(format!("Invalid optimization level: {value}")),
+        }
+    }
+}
+
+impl From<OptLevel> for String {
+    fn from(opt_level: OptLevel) -> Self {
+        match opt_level {
+            OptLevel::O1 => "O1".to_string(),
+            OptLevel::O2 => "O2".to_string(),
+            OptLevel::O3 => "O3".to_string(),
+        }
+    }
+}
+
+#[derive(Debug, Args, Clone)]
+pub struct CodegenArgs {
+    /// Set the optimization level for code generation (O1, O2, O3). Note: 'O' represents the letter 'O', not the number zero.
+    pub opt_level: OptLevel,
 }
 
 #[derive(Args, Debug)]
-struct CompileArgs {
-    #[arg(short, long)]
-    input: Option<String>,
+pub struct CompileArgs {
+    /// The input file to compile (default: index.ts)
+    #[arg(short, long, default_value = "index.ts")]
+    pub input: String,
+
+    /// The executable output file path (default: ./dist/app)
+    #[arg(short, long, default_value = "./dist/app")]
+    pub output: String,
+
+    /// Configure the codegen options
+    #[arg(short = 'C', long = "codegen", value_parser = parse_codegen_option, default_value = "opt-level=O1")]
+    pub codegen: CodegenArgs,
 }
 
+/// Custom parser for `-C` options
+fn parse_codegen_option(s: &str) -> Result<CodegenArgs, String> {
+    let parts: Vec<&str> = s.split('=').collect();
+    if parts.len() != 2 {
+        return Err("Expected format: -C opt-level=<value>".to_string());
+    }
+
+    let key = parts[0];
+    let value = parts[1];
+
+    match key {
+        "opt-level" => {
+            let opt_level = OptLevel::try_from(value)?;
+
+            Ok(CodegenArgs { opt_level })
+        }
+        _ => Err(format!("Unknown codegen option: {key}")),
+    }
+}
+
+/// Compile the given file using the provided configuration
+fn compile(config: &CompileArgs) {
+    let compiler = Compiler::new(config);
+
+    if let Err(err) = compiler.compile() {
+        eprintln!("{err:?}")
+    }
+}
+
+// Run the CLI application
 pub fn run_cli() {
     let cli = Cli::parse();
 
     match &cli.command {
         None => {
-            // Default: treat as compile if -i/--input is passed at the top level
-            if let Some(input) = &cli.compile_args.input {
-                compile_source(Some(input.clone()));
-            } else {
-                compile_source(Some("index.ts".to_string()));
-            }
+            compile(&cli.compile_args);
         }
         Some(Command::Compile(args)) => {
-            compile_source(args.input.clone());
+            compile(args);
         }
     }
 }

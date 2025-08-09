@@ -4,7 +4,10 @@ use crate::module::Module;
 use crate::target_machine::TargetMachine;
 use jsc_ast::visit::AstVisitor;
 use llvm_sys::target_machine::{LLVMCodeGenFileType, LLVMTargetMachineEmitToMemoryBuffer};
+
+use llvm_sys::transforms::pass_builder::{LLVMCreatePassBuilderOptions, LLVMRunPasses};
 use std::cell::RefCell;
+use std::ffi::CString;
 use std::rc::Rc;
 
 use super::symbol_table::{SymbolTable, SymbolTableRef};
@@ -63,6 +66,28 @@ impl<'llvm> CodeGen<'llvm> {
     /// Compile the provided AST program into LLVM IR.
     pub fn compile_ast(&mut self, program: &jsc_ast::Program) {
         self.visit_program(program);
+    }
+
+    /// Run the optimization passes on the current module.
+    pub fn run_optimization_passes(&self, target: &TargetMachine, _opt_level: String) {
+        unsafe {
+            let opts = LLVMCreatePassBuilderOptions();
+
+            let err = LLVMRunPasses(
+                self.module.value_ref(),
+                CString::new("default<O0>,debugify,verify")
+                    .unwrap()
+                    .as_ptr(),
+                target.value_ref(),
+                opts,
+            );
+            if !err.is_null() {
+                println!("Error during optimization passes");
+                // Handle the error appropriately, e.g., log it or panic.
+            } else {
+                println!("Optimization passes completed successfully.");
+            }
+        }
     }
 
     /// Compile the current module to an object file and write it to the provided `buffer`.
