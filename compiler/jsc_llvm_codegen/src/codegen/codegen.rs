@@ -69,15 +69,22 @@ impl<'llvm> CodeGen<'llvm> {
     }
 
     /// Run the optimization passes on the current module.
-    pub fn run_optimization_passes(&self, target: &TargetMachine, _opt_level: String) {
+    pub fn run_optimization_passes(&self, target: &TargetMachine, opt_level: String) {
         unsafe {
             let opts = LLVMCreatePassBuilderOptions();
 
+            let pipeline = match opt_level.as_str() {
+                "O2" => "default<O2>,place-safepoints,rewrite-statepoints-for-gc,verify",
+                "O3" => "default<O3>,place-safepoints,rewrite-statepoints-for-gc,verify",
+                // Default optimization level
+                _ => "default<O1>,debugify,place-safepoints,rewrite-statepoints-for-gc,verify",
+            };
+
+            let pipeline = CString::new(pipeline).unwrap();
+
             let err = LLVMRunPasses(
                 self.module.value_ref(),
-                CString::new("default<O0>,debugify,verify")
-                    .unwrap()
-                    .as_ptr(),
+                pipeline.as_ptr(),
                 target.value_ref(),
                 opts,
             );
