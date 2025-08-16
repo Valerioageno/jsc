@@ -19,11 +19,14 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         let fn_type = self.module.create_fn_types(main_fn_ret_type, &mut []);
         // In order to keep the program simple as a script the whole program is a basic block.
         let main_block = self.module.add_fn_definition(fn_type, c"main");
+
         self.builder.pos_at_end(main_block);
 
         self.visit_modules(&program.modules);
 
         self.builder.pos_at_end(main_block);
+
+        self.module.declare_safepoint_poll();
 
         self.builder.ret(self.module.type_i32().const_i32(0));
     }

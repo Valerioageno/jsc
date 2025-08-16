@@ -1,8 +1,9 @@
 use crate::type_::Type;
 use crate::value::Value;
-use llvm_sys::core::LLVMGlobalGetValueType;
+use llvm_sys::core::{LLVMGlobalGetValueType, LLVMSetLinkage};
 use std::ops::Deref;
 
+use llvm_sys::LLVMLinkage;
 use llvm_sys::core::LLVMDumpValue;
 use llvm_sys::prelude::LLVMValueRef;
 
@@ -25,17 +26,27 @@ impl<'llvm> FnValue<'llvm> {
         Self(value)
     }
 
+    /// Return the underlying `Value` of the function value.
     pub fn value(self) -> Value<'llvm> {
         self.0
     }
 
+    /// Get the underlying LLVM value reference.
     pub fn value_ref(self) -> LLVMValueRef {
         self.0.value_ref()
     }
 
+    /// Print the LLVM IR of the function value to stdout.
     pub fn dump(&self) {
         unsafe {
             LLVMDumpValue(self.value_ref());
+        }
+    }
+
+    /// Set the linkage of the function value.
+    pub fn set_linkage(&self, linkage: LLVMLinkage) {
+        unsafe {
+            LLVMSetLinkage(self.value_ref(), linkage);
         }
     }
 

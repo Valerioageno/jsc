@@ -5,9 +5,10 @@ use llvm_sys::target_machine::{
 };
 
 use llvm_sys::target::{
-    LLVMInitializeX86AsmParser, LLVMInitializeX86AsmPrinter, LLVMInitializeX86Target,
-    LLVMInitializeX86TargetInfo, LLVMInitializeX86TargetMC,
+    LLVMCopyStringRepOfTargetData, LLVMInitializeX86AsmParser, LLVMInitializeX86AsmPrinter,
+    LLVMInitializeX86Target, LLVMInitializeX86TargetInfo, LLVMInitializeX86TargetMC,
 };
+use llvm_sys::target_machine::LLVMCreateTargetDataLayout;
 
 use llvm_sys::core::LLVMDisposeMessage;
 
@@ -73,6 +74,14 @@ impl TargetMachine {
     /// Returns the target triple as a CString.
     pub fn triple(&self) -> &CString {
         &self.triple
+    }
+
+    /// Returns the data layout of the target machine.
+    pub fn data_layout(&self) -> *mut i8 {
+        unsafe {
+            let data_layout_ptr = LLVMCreateTargetDataLayout(self.target_machine);
+            LLVMCopyStringRepOfTargetData(data_layout_ptr)
+        }
     }
 }
 

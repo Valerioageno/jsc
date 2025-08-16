@@ -4,6 +4,7 @@
 use core::panic::PanicInfo;
 
 pub mod console;
+pub mod gc;
 
 // Expose the real entry point for the linker/OS
 #[unsafe(no_mangle)]

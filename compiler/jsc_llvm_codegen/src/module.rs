@@ -4,13 +4,15 @@ use crate::basic_block::BasicBlock;
 use crate::fn_value::FnValue;
 use crate::type_::Type;
 use llvm_sys::core::{
-    LLVMAddFunction, LLVMAppendBasicBlockInContext, LLVMContextCreate, LLVMContextDispose,
-    LLVMDisposeModule, LLVMDoubleTypeInContext, LLVMDumpModule, LLVMFunctionType,
-    LLVMGetNamedFunction, LLVMInt32TypeInContext, LLVMInt64TypeInContext,
-    LLVMModuleCreateWithNameInContext, LLVMPrintModuleToString, LLVMSetTarget,
-    LLVMVoidTypeInContext,
+    LLVMAddAttributeAtIndex, LLVMAddFunction, LLVMAppendBasicBlockInContext, LLVMContextCreate,
+    LLVMContextDispose, LLVMCreateStringAttribute, LLVMDisposeModule, LLVMDoubleTypeInContext,
+    LLVMDumpModule, LLVMFunctionType, LLVMGetNamedFunction, LLVMInt32TypeInContext,
+    LLVMInt64TypeInContext, LLVMModuleCreateWithNameInContext, LLVMPrintModuleToString,
+    LLVMSetDataLayout, LLVMSetGC, LLVMSetTarget, LLVMVoidTypeInContext,
 };
 
+use llvm_sys::LLVMAttributeFunctionIndex;
+use llvm_sys::LLVMLinkage;
 use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef, LLVMTypeRef};
 
 /// Modules are the top level container of all other LLVM Intermediate
@@ -87,6 +89,46 @@ impl<'llvm> Module {
         FnValue::new(value_ref)
     }
 
+    /// Declare the safepoint poll function (runtime fn).
+    /// This function is used by the garbage collector to
+    /// check if the references should be collected and if so collect them.
+    pub fn declare_safepoint_poll(&'llvm self) {
+        println!("Declaring safepoint poll function");
+        let fn_type = unsafe {
+            Type::new(LLVMFunctionType(
+                self.type_void().value_ref(),
+                [].as_mut_ptr(),
+                0,
+                0,
+            ))
+        };
+
+        let safepoint_fn = self.add_fn_declaration(fn_type, c"gc.safepoint_poll");
+
+        safepoint_fn.set_linkage(LLVMLinkage::LLVMExternalLinkage);
+        self.add_fn_attribute(safepoint_fn, b"gc-leaf-function", b"true");
+        self.add_fn_attribute(safepoint_fn, b"nounwind", b"");
+    }
+
+    /// Add a function attribute.
+    pub fn add_fn_attribute(
+        &'llvm self,
+        fn_value: FnValue<'llvm>,
+        attr_name: &'static [u8],
+        attr_value: &'static [u8],
+    ) {
+        unsafe {
+            let attr = LLVMCreateStringAttribute(
+                self.ctx,
+                attr_name.as_ptr() as *const _,
+                attr_name.len() as u32,
+                attr_value.as_ptr() as *const _,
+                attr_value.len() as u32,
+            );
+            LLVMAddAttributeAtIndex(fn_value.value_ref(), LLVMAttributeFunctionIndex, attr);
+        }
+    }
+
     /// Define a function with the given name and return type
     /// The method already appends the basic block
     pub fn add_fn_definition(
@@ -95,6 +137,16 @@ impl<'llvm> Module {
         fn_name: &CStr,
     ) -> BasicBlock<'llvm> {
         let fn_value = self.add_fn_declaration(fn_type, fn_name);
+
+        unsafe {
+            let gc_strategy = CString::new("statepoint-example")
+                .expect("Failed to create CString for gc_strategy");
+            LLVMSetGC(fn_value.value_ref(), gc_strategy.as_ptr());
+
+            // Disable tail call optimization
+            self.add_fn_attribute(fn_value, b"disable-tail-calls", b"true");
+        }
+
         self.append_basic_block(fn_value, fn_name)
     }
 
@@ -116,11 +168,21 @@ impl<'llvm> Module {
 
     /// Set the target triple for the module.
     ///
-    /// Setting the target in the module allows the LLD
+    /// Setting the target in the module allows the LLD and the GC passes
     /// to correctly generate code for the specified target architecture.
     pub fn set_target(&self, target: CString) {
         unsafe {
             LLVMSetTarget(self.module, target.as_ptr());
+        }
+    }
+
+    /// Set the data layout for the module.
+    ///
+    /// # Safety
+    /// data_layout gets deferenced.
+    pub unsafe fn set_data_layout(&self, data_layout: *mut i8) {
+        unsafe {
+            LLVMSetDataLayout(self.module, data_layout);
         }
     }
 

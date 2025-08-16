@@ -3,11 +3,14 @@ use crate::memory_buffer::MemoryBuffer;
 use crate::module::Module;
 use crate::target_machine::TargetMachine;
 use jsc_ast::visit::AstVisitor;
+use llvm_sys::error::LLVMGetErrorMessage;
 use llvm_sys::target_machine::{LLVMCodeGenFileType, LLVMTargetMachineEmitToMemoryBuffer};
 
-use llvm_sys::transforms::pass_builder::{LLVMCreatePassBuilderOptions, LLVMRunPasses};
+use llvm_sys::transforms::pass_builder::{
+    LLVMCreatePassBuilderOptions, LLVMDisposePassBuilderOptions, LLVMRunPasses,
+};
 use std::cell::RefCell;
-use std::ffi::CString;
+use std::ffi::{CStr, CString};
 use std::rc::Rc;
 
 use super::symbol_table::{SymbolTable, SymbolTableRef};
@@ -70,14 +73,19 @@ impl<'llvm> CodeGen<'llvm> {
 
     /// Run the optimization passes on the current module.
     pub fn run_optimization_passes(&self, target: &TargetMachine, opt_level: String) {
+        self.module.set_target(target.triple().clone());
         unsafe {
+            self.module.set_data_layout(target.data_layout());
             let opts = LLVMCreatePassBuilderOptions();
 
+            // TODO: Apparently without setting `debugify` pass as the first in the pipeline, the passes
+            // after `place-safepoints` will fail to load returning a PassManager error.
+            // Running `debugify` at every optimization level is a workaround until the issue is resolved.
             let pipeline = match opt_level.as_str() {
-                "O2" => "default<O2>,place-safepoints,rewrite-statepoints-for-gc,verify",
-                "O3" => "default<O3>,place-safepoints,rewrite-statepoints-for-gc,verify",
+                "O2" => "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O2>,verify",
+                "O3" => "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O3>,verify",
                 // Default optimization level
-                _ => "default<O1>,debugify,place-safepoints,rewrite-statepoints-for-gc,verify",
+                _ => "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O1>,verify",
             };
 
             let pipeline = CString::new(pipeline).unwrap();
@@ -89,19 +97,22 @@ impl<'llvm> CodeGen<'llvm> {
                 opts,
             );
             if !err.is_null() {
-                println!("Error during optimization passes");
+                let err_ptr = LLVMGetErrorMessage(err);
+                let c_str = CStr::from_ptr(err_ptr);
+                let error_message = c_str.to_string_lossy().into_owned();
+
+                eprintln!("Error during optimization passes: {error_message}");
                 // Handle the error appropriately, e.g., log it or panic.
             } else {
                 println!("Optimization passes completed successfully.");
             }
+            LLVMDisposePassBuilderOptions(opts);
         }
     }
 
     /// Compile the current module to an object file and write it to the provided `buffer`.
     pub fn compile_to_obj(&self, buffer: &mut MemoryBuffer, target: TargetMachine) {
         unsafe {
-            self.module.set_target(target.triple().clone());
-
             let mut err_msg = std::ptr::null_mut();
 
             let res = LLVMTargetMachineEmitToMemoryBuffer(
