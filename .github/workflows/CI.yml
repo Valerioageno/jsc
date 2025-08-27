@@ -31,7 +31,7 @@ jobs:
         run: cd runtime/jsc_runtime && cargo rustc --release -- --emit=obj
 
       - name: Check linting
-        run: cargo clippy -- -D warnings
+        run: cargo clippy -- -D warnings --no-default-features
 
         ## Build not required at this stage since clippy
         #already builds the project

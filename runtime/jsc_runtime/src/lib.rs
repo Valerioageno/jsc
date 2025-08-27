@@ -1,36 +1,29 @@
-#![no_std]
-#![no_main]
+#![cfg_attr(not(any(test, feature = "std")), no_std)]
+#![cfg_attr(not(any(test, feature = "std")), no_main)]
 
-use core::panic::PanicInfo;
+#[cfg(test)]
+extern crate std;
+
+extern crate alloc;
 
 pub mod console;
 pub mod gc;
+pub mod process;
 
-// Expose the real entry point for the linker/OS
+#[cfg(not(test))]
+pub mod panic;
+
+#[cfg(not(test))]
+pub mod allocator;
+
+#[cfg(not(test))]
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() -> ! {
-    // Call your user code or generated main, e.g.:
-    let code = unsafe { main() }; // main() is expected to be linked in from elsewhere
-    exit(code);
+    let code = unsafe { main() };
+    process::exit(code);
 }
 
-// Declare the external main (from your IR or Rust code)
+#[cfg(not(test))]
 unsafe extern "C" {
     unsafe fn main() -> i32;
-}
-
-#[cfg(target_arch = "x86_64")]
-fn exit(code: i32) -> ! {
-    unsafe {
-        core::arch::asm!(
-            "syscall",
-            in("rax") 60,    // syscall number for exit
-            in("rdi") code,  // exit code argument in rdi
-            options(noreturn)
-        );
-    }
-}
-#[panic_handler]
-fn panic(_info: &PanicInfo) -> ! {
-    exit(1)
 }
