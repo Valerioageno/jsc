@@ -15,6 +15,7 @@ pub enum CompilationError {
     FailedToGenerateFile,
     FailedToCreateDistFolder,
     FailedToCreateRuntimeFile,
+    FaieldToLink,
 }
 
 impl CompilationError {
@@ -24,6 +25,7 @@ impl CompilationError {
             Self::MissingSource => "Missing source",
             Self::FailedToCreateDistFolder => "Failed to create dist folder",
             Self::FailedToGenerateFile => "Failed to generate file",
+            Self::FaieldToLink => "Failed to link object files",
         }
     }
 }
@@ -89,7 +91,6 @@ impl Compiler {
         if self.source.is_empty() {
             return Err(CompilationError::MissingSource);
         }
-
         let mut module_graph =
             ModuleGraph::new(&self.source).expect("Failed to create module graph");
 
@@ -138,13 +139,17 @@ impl Compiler {
 
         let out_file = self.output_folder.join(&self.executable_name);
 
-        _ = jsc_linker::link_elf(vec![
+        if jsc_linker::link_elf(vec![
             "ld.lld",
             &tmp_dir.join("runtime.o").to_string_lossy(),
             &tmp_dir.join("program.o").to_string_lossy(),
             "-o",
             &out_file.to_string_lossy(),
-        ]);
+        ])
+        .is_err()
+        {
+            return Err(CompilationError::FaieldToLink);
+        };
 
         Ok(())
     }
