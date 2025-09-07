@@ -8,7 +8,7 @@ use jsc_llvm_codegen::target_machine::{TargetMachine, init_targets};
 use std::fmt;
 use std::path::PathBuf;
 
-const RUNTIME_OBJ_FILE: &[u8] = include_bytes!("../jsc_runtime.o");
+const RUNTIME_OBJ_FILE: &[u8] = include_bytes!("../jsc_runtime.a");
 
 pub enum CompilationError {
     MissingSource,
@@ -141,7 +141,7 @@ impl Compiler {
 
         if jsc_linker::link_elf(vec![
             "ld.lld",
-            &tmp_dir.join("runtime.o").to_string_lossy(),
+            &tmp_dir.join("runtime.a").to_string_lossy(),
             &tmp_dir.join("program.o").to_string_lossy(),
             "-o",
             &out_file.to_string_lossy(),
@@ -161,7 +161,7 @@ impl Compiler {
     /// TODO: Create an LLD binding that allows passing the object
     /// file as buffer
     fn generate_runtime_source(&self) -> Result<(), CompilationError> {
-        const RUNTIME_FILE: &str = "runtime.o";
+        const RUNTIME_FILE: &str = "runtime.a";
 
         let tmp_dir = self.output_folder.join("tmp");
 
