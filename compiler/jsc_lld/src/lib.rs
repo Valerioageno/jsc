@@ -7,7 +7,9 @@ unsafe extern "C" {
 
 /// Call the LLD ELF linker via the C++ wrapper.
 /// Example usage:
-/// ```
+/// ```rs
+/// use jsc_lld::call_lld;
+///
 /// let args = vec!["ld.lld", "--help"];
 /// let result = call_lld(args);
 /// ```

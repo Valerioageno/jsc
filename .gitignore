@@ -11,3 +11,4 @@ llvm.sh
 
 # Runtime
 **/jsc_runtime.o
+**/jsc_runtime.a

@@ -1,5 +1,6 @@
 use crate::compile::Compiler;
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use std::process;
 
 #[derive(Subcommand, Debug)]
 enum Command {
@@ -97,7 +98,8 @@ fn compile(config: &CompileArgs) {
     let compiler = Compiler::new(config);
 
     if let Err(err) = compiler.compile() {
-        eprintln!("{err:?}")
+        eprintln!("{err:?}");
+        process::exit(1);
     }
 }
 
