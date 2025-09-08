@@ -4,19 +4,9 @@
 #[cfg(test)]
 extern crate std;
 
-extern crate alloc;
-
 pub mod console;
 pub mod gc;
-pub mod mem;
 pub mod process;
-
-/// This is a placeholder for the Rust panic handler.
-#[unsafe(no_mangle)]
-pub extern "C" fn rust_eh_personality() {}
-
-#[cfg(not(test))]
-pub mod allocator;
 
 #[cfg(not(test))]
 pub mod panic;
