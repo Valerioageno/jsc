@@ -11,3 +11,5 @@ crate-type = ["staticlib"]
 default = ["std"]
 std = []
 
+[dependencies]
+libc = "0.2"

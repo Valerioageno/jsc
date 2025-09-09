@@ -4,9 +4,11 @@
 #[cfg(test)]
 extern crate std;
 
+pub mod allocator;
 pub mod console;
 pub mod gc;
 pub mod process;
+pub mod sys_calls;
 
 #[cfg(not(test))]
 pub mod panic;

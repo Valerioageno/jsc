@@ -3,17 +3,19 @@ use std::ffi::{CStr, CString};
 use crate::basic_block::BasicBlock;
 use crate::fn_value::FnValue;
 use crate::type_::Type;
+use crate::value::Value;
 use llvm_sys::core::{
-    LLVMAddAttributeAtIndex, LLVMAddFunction, LLVMAppendBasicBlockInContext, LLVMContextCreate,
-    LLVMContextDispose, LLVMCreateStringAttribute, LLVMDisposeModule, LLVMDoubleTypeInContext,
-    LLVMDumpModule, LLVMFunctionType, LLVMGetNamedFunction, LLVMInt32TypeInContext,
-    LLVMInt64TypeInContext, LLVMModuleCreateWithNameInContext, LLVMPrintModuleToString,
-    LLVMSetDataLayout, LLVMSetGC, LLVMSetTarget, LLVMVoidTypeInContext,
+    LLVMAddAttributeAtIndex, LLVMAddFunction, LLVMAddGlobal, LLVMAppendBasicBlockInContext,
+    LLVMContextCreate, LLVMContextDispose, LLVMCreateStringAttribute, LLVMDisposeModule,
+    LLVMDoubleTypeInContext, LLVMDumpModule, LLVMFunctionType, LLVMGetNamedFunction,
+    LLVMInt32TypeInContext, LLVMInt64TypeInContext, LLVMModuleCreateWithNameInContext,
+    LLVMPointerType, LLVMPrintModuleToString, LLVMSetDataLayout, LLVMSetGC, LLVMSetInitializer,
+    LLVMSetTarget, LLVMStructCreateNamed, LLVMVoidTypeInContext,
 };
 
 use llvm_sys::LLVMAttributeFunctionIndex;
 use llvm_sys::LLVMLinkage;
-use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef, LLVMTypeRef};
+use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef, LLVMTypeRef, LLVMValueRef};
 
 /// Modules are the top level container of all other LLVM Intermediate
 /// Representation (IR) objects. Each module directly contains a list
@@ -55,6 +57,11 @@ impl<'llvm> Module {
         };
 
         BasicBlock::new(block)
+    }
+
+    /// Add a global variable to the module.
+    pub fn add_global(&'llvm self, value_type: Type<'llvm>, name: &CStr) -> LLVMValueRef {
+        unsafe { LLVMAddGlobal(self.module, value_type.value_ref(), name.as_ptr()) }
     }
 
     /// Get a function by its name from the module.
@@ -186,9 +193,28 @@ impl<'llvm> Module {
         }
     }
 
+    /// Set the initializer for a global variable.
+    pub fn set_global_initializer(&self, global: LLVMValueRef, initializer: &Value<'llvm>) {
+        unsafe {
+            LLVMSetInitializer(global, initializer.value_ref());
+        }
+    }
+
+    /// Create a named struct type in the module's context.
+    pub fn create_named_struct(&self, name: &CStr) -> Type<'llvm> {
+        let type_ref = unsafe { LLVMStructCreateNamed(self.ctx, name.as_ptr()) };
+        Type::new(type_ref)
+    }
+
     /// Get a type reference representing a `f64` float.
     pub fn type_f64(&self) -> Type<'llvm> {
         let type_ref = unsafe { LLVMDoubleTypeInContext(self.ctx) };
+        Type::new(type_ref)
+    }
+
+    /// Get a pointer type to the given `pointee_type`.
+    pub fn type_ptr(&self, pointee_type: Type<'llvm>) -> Type<'llvm> {
+        let type_ref = unsafe { LLVMPointerType(pointee_type.value_ref(), 0) };
         Type::new(type_ref)
     }
 

@@ -14,11 +14,24 @@ type CodegenResult<T> = Result<T, String>;
 impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Type<'llvm>>>
     for CodeGen<'llvm>
 {
+    /// This is the entry point for code generation.
+    /// All the initialization of the LLVM module and the main function
+    /// happens here.
+    ///
+    /// This function cannot be called more than once per CodeGen instance.
     fn visit_program(&mut self, program: &'ast jsc_ast::Program) {
         let main_fn_ret_type = self.module.type_i32();
         let fn_type = self.module.create_fn_types(main_fn_ret_type, &mut []);
         // In order to keep the program simple as a script the whole program is a basic block.
         let main_block = self.module.add_fn_definition(fn_type, c"main");
+
+        let heap = self.module.create_named_struct(c"JscContext");
+        let heap_ptr_type = self.module.type_ptr(heap);
+        let global_var = self.module.add_global(heap_ptr_type, c"jsc_heap");
+        unsafe {
+            self.module
+                .set_global_initializer(global_var, &heap_ptr_type.const_null());
+        }
 
         self.builder.pos_at_end(main_block);
 
@@ -27,6 +40,8 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         self.builder.pos_at_end(main_block);
 
         self.module.declare_safepoint_poll();
+
+        // TODO: Clear the heap before exiting the program.
 
         self.builder.ret(self.module.type_i32().const_i32(0));
     }
