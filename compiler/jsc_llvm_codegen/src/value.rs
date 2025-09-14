@@ -40,6 +40,7 @@ impl<'llvm> Value<'llvm> {
         unsafe { LLVMDumpValue(self.value_ref()) };
     }
 
+    /// Get the name of the LLVM Value as a CString.
     pub fn name(&self) -> Option<CString> {
         unsafe {
             let mut len: libc::size_t = 0;

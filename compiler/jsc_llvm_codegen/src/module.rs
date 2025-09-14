@@ -15,7 +15,7 @@ use llvm_sys::core::{
 
 use llvm_sys::LLVMAttributeFunctionIndex;
 use llvm_sys::LLVMLinkage;
-use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef, LLVMTypeRef, LLVMValueRef};
+use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef, LLVMTypeRef};
 
 /// Modules are the top level container of all other LLVM Intermediate
 /// Representation (IR) objects. Each module directly contains a list
@@ -60,8 +60,14 @@ impl<'llvm> Module {
     }
 
     /// Add a global variable to the module.
-    pub fn add_global(&'llvm self, value_type: Type<'llvm>, name: &CStr) -> LLVMValueRef {
-        unsafe { LLVMAddGlobal(self.module, value_type.value_ref(), name.as_ptr()) }
+    pub fn add_global(&'llvm self, value_type: Type<'llvm>, name: &CStr) -> Value<'llvm> {
+        unsafe {
+            Value::new(LLVMAddGlobal(
+                self.module,
+                value_type.value_ref(),
+                name.as_ptr(),
+            ))
+        }
     }
 
     /// Get a function by its name from the module.
@@ -100,7 +106,6 @@ impl<'llvm> Module {
     /// This function is used by the garbage collector to
     /// check if the references should be collected and if so collect them.
     pub fn declare_safepoint_poll(&'llvm self) {
-        println!("Declaring safepoint poll function");
         let fn_type = unsafe {
             Type::new(LLVMFunctionType(
                 self.type_void().value_ref(),
@@ -142,7 +147,7 @@ impl<'llvm> Module {
         &'llvm self,
         fn_type: Type<'llvm>,
         fn_name: &CStr,
-    ) -> BasicBlock<'llvm> {
+    ) -> (FnValue<'llvm>, BasicBlock<'llvm>) {
         let fn_value = self.add_fn_declaration(fn_type, fn_name);
 
         unsafe {
@@ -154,7 +159,7 @@ impl<'llvm> Module {
             self.add_fn_attribute(fn_value, b"disable-tail-calls", b"true");
         }
 
-        self.append_basic_block(fn_value, fn_name)
+        (fn_value, self.append_basic_block(fn_value, fn_name))
     }
 
     /// Create all the types related to a function definition
@@ -194,9 +199,9 @@ impl<'llvm> Module {
     }
 
     /// Set the initializer for a global variable.
-    pub fn set_global_initializer(&self, global: LLVMValueRef, initializer: &Value<'llvm>) {
+    pub fn set_global_initializer(&self, global: Value<'llvm>, initializer: &Value<'llvm>) {
         unsafe {
-            LLVMSetInitializer(global, initializer.value_ref());
+            LLVMSetInitializer(global.value_ref(), initializer.value_ref());
         }
     }
 

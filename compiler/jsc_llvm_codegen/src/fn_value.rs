@@ -1,10 +1,9 @@
 use crate::type_::Type;
 use crate::value::Value;
-use llvm_sys::core::{LLVMGlobalGetValueType, LLVMSetLinkage};
+use llvm_sys::core::{LLVMDumpValue, LLVMGetParam, LLVMGlobalGetValueType, LLVMSetLinkage};
 use std::ops::Deref;
 
 use llvm_sys::LLVMLinkage;
-use llvm_sys::core::LLVMDumpValue;
 use llvm_sys::prelude::LLVMValueRef;
 
 #[derive(Copy, Clone, Debug)]
@@ -47,6 +46,18 @@ impl<'llvm> FnValue<'llvm> {
     pub fn set_linkage(&self, linkage: LLVMLinkage) {
         unsafe {
             LLVMSetLinkage(self.value_ref(), linkage);
+        }
+    }
+
+    /// Get function parameter
+    pub fn get_param(&self, index: u32) -> Option<Value<'llvm>> {
+        unsafe {
+            let param_ref = LLVMGetParam(self.value_ref(), index);
+            if param_ref.is_null() {
+                None
+            } else {
+                Some(Value::new(param_ref))
+            }
         }
     }
 

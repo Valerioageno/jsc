@@ -23,7 +23,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         // In order to keep the program simple as a script the whole program is a basic block.
         let main_fn_ret_type = self.module.type_i32();
         let fn_type = self.module.create_fn_types(main_fn_ret_type, &mut []);
-        let main_block = self.module.add_fn_definition(fn_type, c"main");
+        let main_block = self.module.add_fn_definition(fn_type, c"main").1;
         self.builder.pos_at_end(main_block);
 
         // Add static variable to hold the heap context.
@@ -100,20 +100,20 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         }
     }
 
-    fn visit_module(&self, module: &'ast ast::Module) {
+    fn visit_module(&mut self, module: &'ast ast::Module) {
         for item in &module.body {
             self.visit_module_item(item);
         }
     }
 
-    fn visit_module_item(&self, module_item: &'ast ast::ModuleItem) {
+    fn visit_module_item(&mut self, module_item: &'ast ast::ModuleItem) {
         match module_item {
             ast::ModuleItem::Stmt(stmt) => self.visit_stmt(stmt),
             ast::ModuleItem::ModuleDecl(_decl) => self.visit_module_decl(_decl),
         }
     }
 
-    fn visit_module_decl(&self, decl: &'ast ast::ModuleDecl) {
+    fn visit_module_decl(&mut self, decl: &'ast ast::ModuleDecl) {
         match decl {
             ast::ModuleDecl::ExportDecl(export_decl) => {
                 self.visit_decl(&export_decl.decl);
@@ -127,13 +127,13 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         }
     }
 
-    fn visit_stmts(&self, stmts: &'ast [ast::Stmt]) {
+    fn visit_stmts(&mut self, stmts: &'ast [ast::Stmt]) {
         for stmt in stmts {
             self.visit_stmt(stmt);
         }
     }
 
-    fn visit_stmt(&self, stmt: &'ast ast::Stmt) {
+    fn visit_stmt(&mut self, stmt: &'ast ast::Stmt) {
         match stmt {
             ast::Stmt::Expr(expr) => {
                 _ = self.visit_expr(expr.expr.as_ref());
@@ -151,14 +151,41 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         }
     }
 
-    fn visit_block_stmt(&self, block: &'ast ast::BlockStmt) {
+    fn visit_block_stmt(&mut self, block: &'ast ast::BlockStmt) {
         self.visit_stmts(&block.stmts);
     }
 
-    fn visit_decl(&self, decl: &'ast ast::Decl) {
+    fn visit_var_declarators(&mut self, decls: &'ast [ast::VarDeclarator]) {
+        for decl in decls {
+            self.visit_var_declarator(decl);
+        }
+    }
+
+    fn visit_var_declarator(&mut self, decls: &'ast ast::VarDeclarator) {
+        let name = decls.name.as_ident().unwrap().sym.to_string();
+
+        self.current_scope.borrow_mut().add_symbol(
+            decls.name.as_ident().unwrap().sym.to_string(),
+            Symbol::Variable { name: name.clone() },
+        );
+
+        let value = if let Some(init) = &decls.init {
+            self.visit_expr(init.as_ref()).unwrap()
+        } else {
+            self.module.type_f64().const_f64(0.0)
+        };
+
+        self.builder.allocate_and_store(
+            self.module.type_i32(),
+            value,
+            CString::new(name).unwrap().as_c_str(),
+        );
+    }
+
+    fn visit_decl(&mut self, decl: &'ast ast::Decl) {
         match decl {
             ast::Decl::Var(var_decl) => {
-                _ = self.visit_pat(&var_decl.decls[0].name);
+                self.visit_var_declarators(&var_decl.decls);
             }
             ast::Decl::Fn(fn_decl) => self.visit_fn_decl(fn_decl),
             _ => {
@@ -170,7 +197,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         }
     }
 
-    fn visit_fn_decl(&self, fn_decl: &'ast ast::FnDecl) {
+    fn visit_fn_decl(&mut self, fn_decl: &'ast ast::FnDecl) {
         if let Some(ret_type) = &fn_decl.function.return_type {
             let fn_name = CString::new(fn_decl.ident.sym.as_str()).unwrap();
 
@@ -201,7 +228,11 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             if fn_decl.declare {
                 self.module.add_fn_declaration(fn_type, fn_name.as_c_str());
             } else {
-                let fn_body = self.module.add_fn_definition(fn_type, fn_name.as_c_str());
+                let (fn_value, fn_body) =
+                    self.module.add_fn_definition(fn_type, fn_name.as_c_str());
+
+                let wrapping_fn = self.current_function;
+                self.current_function = Some(fn_value);
 
                 let prev_bb = self.builder.get_insert_block();
                 self.builder.pos_at_end(fn_body);
@@ -210,6 +241,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                     self.visit_block_stmt(body);
                     self.builder.ret(self.module.type_void().const_void());
 
+                    self.current_function = wrapping_fn;
                     self.builder.pos_at_end(prev_bb);
                 }
             }
@@ -220,11 +252,14 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         todo!("Not supported empty type");
     }
 
-    fn visit_ts_type_ann(&self, return_type: &'ast ast::TsTypeAnn) -> CodegenResult<Type<'llvm>> {
+    fn visit_ts_type_ann(
+        &mut self,
+        return_type: &'ast ast::TsTypeAnn,
+    ) -> CodegenResult<Type<'llvm>> {
         self.visit_ts_type(&return_type.type_ann)
     }
 
-    fn visit_ts_type(&self, ts_type: &'ast ast::TsType) -> CodegenResult<Type<'llvm>> {
+    fn visit_ts_type(&mut self, ts_type: &'ast ast::TsType) -> CodegenResult<Type<'llvm>> {
         match ts_type {
             ast::TsType::TsKeywordType(keywork_type) => self.visit_ts_keyword_type(keywork_type),
             _ => {
@@ -234,7 +269,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
     }
 
     fn visit_ts_keyword_type(
-        &self,
+        &mut self,
         keyword_type: &'ast ast::TsKeywordType,
     ) -> CodegenResult<Type<'llvm>> {
         match keyword_type.kind {
@@ -248,7 +283,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         }
     }
 
-    fn visit_pat(&self, pat: &'ast ast::Pat) -> CodegenResult<Value<'llvm>> {
+    fn visit_pat(&mut self, pat: &'ast ast::Pat) -> CodegenResult<Value<'llvm>> {
         match pat {
             ast::Pat::Ident(binding_ident) => self.visit_ident(&binding_ident.id),
             ast::Pat::Assign(assign) => {
@@ -256,7 +291,14 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 let right = self.visit_expr(&assign.right)?;
                 let value = self
                     .builder
-                    .allocate_and_store(self.module.type_f64(), right);
+                    .allocate_and_store(self.module.type_f64(), right, c"var");
+
+                let name = value.name().unwrap().to_string_lossy().to_string();
+
+                self.current_scope
+                    .borrow_mut()
+                    .add_symbol(name.clone(), Symbol::Variable { name });
+
                 Ok(value)
             }
             _ => {
@@ -268,7 +310,10 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         }
     }
 
-    fn visit_member_expr(&self, member_expr: &'ast ast::MemberExpr) -> CodegenResult<Value<'llvm>> {
+    fn visit_member_expr(
+        &mut self,
+        member_expr: &'ast ast::MemberExpr,
+    ) -> CodegenResult<Value<'llvm>> {
         let symbol_table = self.current_scope.borrow();
 
         let id = match (*member_expr.obj).clone() {
@@ -309,12 +354,11 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         }
     }
 
-    fn visit_ident(&self, _ident: &'ast ast::Ident) -> CodegenResult<Value<'llvm>> {
-        dbg!(&_ident);
+    fn visit_ident(&mut self, _ident: &'ast ast::Ident) -> CodegenResult<Value<'llvm>> {
         Ok(self.module.type_f64().const_f64(0.0))
     }
 
-    fn visit_expr(&self, expr: &'ast ast::Expr) -> CodegenResult<Value<'llvm>> {
+    fn visit_expr(&mut self, expr: &'ast ast::Expr) -> CodegenResult<Value<'llvm>> {
         match expr {
             ast::Expr::Bin(expr) => {
                 let left = self.visit_expr(&expr.left)?;
@@ -333,7 +377,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 }
             }
             ast::Expr::Lit(value) => match value {
-                ast::Lit::Num(num) => Ok(self.module.type_f64().const_f64(num.value)),
+                ast::Lit::Num(num) => Ok(self.module.type_i32().const_i32(num.value as u64)),
                 _ => {
                     todo!(
                         "visit_expr not implemented for this literal type {:?}",
@@ -351,7 +395,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         }
     }
 
-    fn visit_call_expr(&self, call_expr: &'ast ast::CallExpr) -> CodegenResult<Value<'llvm>> {
+    fn visit_call_expr(&mut self, call_expr: &'ast ast::CallExpr) -> CodegenResult<Value<'llvm>> {
         let first_arg = call_expr
             .args
             .first()
@@ -359,18 +403,40 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             .expr
             .as_ref();
 
-        let first_arg: u64 = match first_arg {
+        let arg: Value = match first_arg {
             ast::Expr::Lit(val) => {
                 if let ast::Lit::Num(int) = val {
-                    int.value as u64
+                    self.module.type_i32().const_i32(int.value as u64)
                 } else {
                     todo!("console.log argument should be a number")
                 }
             }
-            _ => 5,
+            ast::Expr::Ident(ident) => {
+                let current_scope = self.current_scope.borrow();
+                if let Some(symbol) = current_scope.get_symbol(ident.sym.to_string()) {
+                    match symbol {
+                        Symbol::Variable { name: _ } => {
+                            let current_bb = self.builder.get_insert_block();
+                            self.builder.load(
+                                self.module.type_i32(),
+                                current_bb.find_value_by_name(ident.sym.as_str()).unwrap(),
+                            )
+                        }
+                        _ => {
+                            panic!("Only variables are supported as arguments to console.log")
+                        }
+                    }
+                } else {
+                    // Variable is not declared in the current scope.
+                    if let Some(wrapping_fn) = self.current_function {
+                        wrapping_fn.get_param(0).unwrap()
+                    } else {
+                        panic!("No current function to get parameter from");
+                    }
+                }
+            }
+            _ => self.module.type_i32().const_i32(5),
         };
-
-        let arg = self.module.type_i32().const_i32(first_arg);
 
         let fn_name = match &call_expr.callee {
             ast::Callee::Expr(expr) => match expr.as_ref() {

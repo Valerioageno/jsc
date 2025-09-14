@@ -45,15 +45,12 @@ impl SymbolTable {
         let mut parent_type = "<None>";
 
         if let Some(parent) = self.parent() {
-            parent
-                .borrow()
-                .get_symbol(parent_name.to_string())
-                .map(|s| {
-                    parent_type = s.type_name();
-                });
+            if let Some(s) = parent.borrow().get_symbol(parent_name.to_string()) {
+                parent_type = s.type_name();
+            }
         }
 
-        for (name, symbol) in &self.symbols {
+        for (_name, symbol) in &self.symbols {
             println!(
                 "{:<30} {:<25} {}",
                 format!("{} ({})", parent_name, parent_type),
@@ -64,7 +61,7 @@ impl SymbolTable {
 
         println!();
 
-        let mut child_modules: Vec<_> = self
+        let child_modules: Vec<_> = self
             .symbols
             .values()
             .filter_map(|symbol| {

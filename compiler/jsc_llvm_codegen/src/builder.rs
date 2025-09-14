@@ -4,7 +4,7 @@ use crate::module::Module;
 use crate::type_::Type;
 use crate::value::Value;
 use llvm_sys::core::{
-    LLVMBuildAlloca, LLVMBuildCall2, LLVMBuildFAdd, LLVMBuildRet, LLVMBuildStore,
+    LLVMBuildAlloca, LLVMBuildCall2, LLVMBuildFAdd, LLVMBuildLoad2, LLVMBuildRet, LLVMBuildStore,
     LLVMCreateBuilderInContext, LLVMDisposeBuilder, LLVMGetInsertBlock, LLVMPositionBuilderAtEnd,
 };
 
@@ -35,19 +35,39 @@ impl<'llvm> Builder<'llvm> {
         unsafe { LLVMBuildRet(self.builder, ret.value_ref()) };
     }
 
-    pub fn store(&self, ty: Type, value: Value<'llvm>) -> Value<'llvm> {
-        let assign = self.alloca(ty);
+    pub fn store(&self, value: Value<'llvm>, dest: Value<'llvm>) -> Value<'llvm> {
+        let value_ref =
+            unsafe { LLVMBuildStore(self.builder, value.value_ref(), dest.value_ref()) };
+
+        Value::new(value_ref)
+    }
+
+    pub fn load(&self, ty: Type, ptr: Value<'llvm>) -> Value<'llvm> {
+        let value_ref = unsafe {
+            LLVMBuildLoad2(
+                self.builder,
+                ty.value_ref(),
+                ptr.value_ref(),
+                c"load".as_ptr(),
+            )
+        };
+
+        Value::new(value_ref)
+    }
+
+    pub fn allocate_and_store(&self, ty: Type, value: Value<'llvm>, name: &CStr) -> Value<'llvm> {
+        let assign = self.alloca(ty, name);
         let value_ref =
             unsafe { LLVMBuildStore(self.builder, value.value_ref(), assign.value_ref()) };
 
         Value::new(value_ref)
     }
 
-    fn alloca(&self, ty: Type) -> Value<'llvm> {
-        let value =
-            unsafe { LLVMBuildAlloca(self.builder, ty.value_ref(), c"my_var_name".as_ptr()) };
+    fn alloca(&self, ty: Type, name: &CStr) -> Value<'llvm> {
+        let value = unsafe { LLVMBuildAlloca(self.builder, ty.value_ref(), name.as_ptr()) };
         Value::new(value)
     }
+
     /// Emit a [fadd](https://llvm.org/docs/LangRef.html#fadd-instruction) instruction.
     pub fn fadd(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {
         let value = unsafe {

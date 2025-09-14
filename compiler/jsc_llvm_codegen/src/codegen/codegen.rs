@@ -1,4 +1,5 @@
 use crate::builder::Builder;
+use crate::fn_value::FnValue;
 use crate::memory_buffer::MemoryBuffer;
 use crate::module::Module;
 use crate::target_machine::TargetMachine;
@@ -22,6 +23,7 @@ pub struct CodeGen<'llvm> {
     /// Used for keeping track of symbols in the top scope.
     pub(super) symbol_table: SymbolTableRef,
     pub(super) current_scope: SymbolTableRef,
+    pub(super) current_function: Option<FnValue<'llvm>>,
 }
 
 impl<'llvm> CodeGen<'llvm> {
@@ -35,6 +37,7 @@ impl<'llvm> CodeGen<'llvm> {
             builder,
             symbol_table: symbol_table.clone(),
             current_scope: symbol_table.clone(),
+            current_function: None,
         }
     }
 
@@ -91,7 +94,7 @@ impl<'llvm> CodeGen<'llvm> {
                 // Default optimization level
                 //_ => "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O1>,verify",
                 // For development purpose we skip some passes.
-                _ => "default<O1>,verify",
+                _ => "verify",
             };
 
             let pipeline = CString::new(pipeline).unwrap();

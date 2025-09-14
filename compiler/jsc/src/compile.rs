@@ -108,6 +108,8 @@ impl Compiler {
 
         let program = jsc_ast::Program::new(modules);
 
+        dbg!(&program);
+
         init_targets();
 
         let llvm_module = Module::new();

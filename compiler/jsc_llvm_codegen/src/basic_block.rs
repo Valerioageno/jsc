@@ -1,3 +1,5 @@
+use crate::value::Value;
+use llvm_sys::core::{LLVMGetFirstInstruction, LLVMGetNextInstruction, LLVMGetValueName2};
 use llvm_sys::prelude::LLVMBasicBlockRef;
 use std::marker::PhantomData;
 
@@ -36,6 +38,25 @@ impl<'llvm> BasicBlock<'llvm> {
             std::ffi::CStr::from_ptr(name_ptr)
                 .to_string_lossy()
                 .into_owned()
+        }
+    }
+
+    /// Find value by name in the basic block
+    pub fn find_value_by_name(&self, name: &str) -> Option<Value<'llvm>> {
+        unsafe {
+            let mut current = LLVMGetFirstInstruction(self.value_ref());
+            while !current.is_null() {
+                let mut len: libc::size_t = 0;
+                let value_name_ptr = LLVMGetValueName2(current, &mut len);
+                let value_name = std::ffi::CStr::from_ptr(value_name_ptr).to_string_lossy();
+                if value_name == name {
+                    return Some(Value::new(current));
+                } else {
+                    current = LLVMGetNextInstruction(current);
+                }
+            }
+
+            None
         }
     }
 }
