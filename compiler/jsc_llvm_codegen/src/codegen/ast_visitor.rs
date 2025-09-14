@@ -20,11 +20,13 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
     ///
     /// This function cannot be called more than once per CodeGen instance.
     fn visit_program(&mut self, program: &'ast jsc_ast::Program) {
+        // In order to keep the program simple as a script the whole program is a basic block.
         let main_fn_ret_type = self.module.type_i32();
         let fn_type = self.module.create_fn_types(main_fn_ret_type, &mut []);
-        // In order to keep the program simple as a script the whole program is a basic block.
         let main_block = self.module.add_fn_definition(fn_type, c"main");
+        self.builder.pos_at_end(main_block);
 
+        // Add static variable to hold the heap context.
         let heap = self.module.create_named_struct(c"JscContext");
         let heap_ptr_type = self.module.type_ptr(heap);
         let global_var = self.module.add_global(heap_ptr_type, c"jsc_heap");
@@ -33,7 +35,40 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 .set_global_initializer(global_var, &heap_ptr_type.const_null());
         }
 
-        self.builder.pos_at_end(main_block);
+        // Declare the external function to create a new heap context.
+        self.module.add_fn_declaration(
+            self.module.create_fn_types(
+                self.module.type_ptr(heap),
+                &mut [self.module.type_i32().value_ref()],
+            ),
+            c"__internal_jsc_context_new",
+        );
+
+        self.module.add_fn_declaration(
+            self.module.create_fn_types(
+                self.module.type_ptr(heap),
+                &mut [
+                    self.module.type_i32().value_ref(),
+                    self.module.type_i32().value_ref(),
+                ],
+            ),
+            c"__internal_jsc_string_new",
+        );
+
+        // Create a new heap and store it in the global variable.
+        let initial_heap_size = self.module.type_i32().const_i32(1024 * 1024); // 1MB
+        let jsc_context = self.builder.fn_call(
+            c"__internal_jsc_context_new",
+            self.module.create_fn_types(
+                self.module.type_ptr(heap),
+                &mut [self.module.type_i32().value_ref()],
+            ),
+            self.module
+                .get_named_function(c"__internal_jsc_context_new")
+                .expect("Function __internal_jsc_context_new not found in the module"),
+            &mut [initial_heap_size.value_ref()],
+        );
+        self.builder.store(jsc_context, global_var);
 
         self.visit_modules(&program.modules);
 
@@ -48,20 +83,20 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
 
     fn visit_modules(&mut self, modules: &'ast [(String, ast::Module)]) {
         for (name, module) in modules {
-            let parent_scope = self.enter_scope();
+            let global_scope = self.enter_scope();
 
             let symbol = Symbol::Module {
                 name: name.to_string(),
                 symbols: self.current_scope.clone(),
             };
 
-            parent_scope
+            global_scope
                 .borrow_mut()
                 .add_symbol(name.to_string(), symbol);
 
             self.visit_module(module);
 
-            _ = self.exit_scope();
+            self.exit_scope(global_scope);
         }
     }
 
@@ -219,7 +254,9 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             ast::Pat::Assign(assign) => {
                 //let left = self.visit_pat(&assign.left)?;
                 let right = self.visit_expr(&assign.right)?;
-                let value = self.builder.store(self.module.type_f64(), right);
+                let value = self
+                    .builder
+                    .allocate_and_store(self.module.type_f64(), right);
                 Ok(value)
             }
             _ => {
@@ -273,7 +310,8 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
     }
 
     fn visit_ident(&self, _ident: &'ast ast::Ident) -> CodegenResult<Value<'llvm>> {
-        todo!("visit_ident not implemented yet")
+        dbg!(&_ident);
+        Ok(self.module.type_f64().const_f64(0.0))
     }
 
     fn visit_expr(&self, expr: &'ast ast::Expr) -> CodegenResult<Value<'llvm>> {
@@ -303,71 +341,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                     );
                 }
             },
-            ast::Expr::Call(call_expr) => {
-                let first_arg = call_expr
-                    .args
-                    .first()
-                    .expect("function should have at least one argument")
-                    .expr
-                    .as_ref();
-
-                let first_arg: u64 = match first_arg {
-                    ast::Expr::Lit(val) => {
-                        if let ast::Lit::Num(int) = val {
-                            int.value as u64
-                        } else {
-                            todo!("console.log argument should be a number")
-                        }
-                    }
-                    _ => 10,
-                };
-                let arg = self.module.type_i32().const_i32(first_arg);
-
-                let fn_name = match &call_expr.callee {
-                    ast::Callee::Expr(expr) => match expr.as_ref() {
-                        ast::Expr::Ident(ident) => CString::new(ident.sym.as_str())
-                            .expect("Failed to convert identifier to CString"),
-                        ast::Expr::Member(member) => {
-                            self.visit_member_expr(member)?.name().unwrap()
-                        }
-                        _ => {
-                            todo!("only expressions are supported for function calls");
-                        }
-                    },
-                    _ => {
-                        todo!("only identifier are supported for function calls");
-                    }
-                };
-
-                let function = self
-                    .module
-                    .get_named_function(fn_name.as_c_str())
-                    .unwrap_or_else(|| {
-                        panic!(
-                            "Function {} not found in the module",
-                            fn_name.to_string_lossy()
-                        )
-                    });
-
-                let fn_type = function.get_function_type();
-
-                let fn_ret_type = fn_type.get_ret_type();
-
-                let fn_name = if fn_ret_type.is_void() {
-                    CString::new("").expect("Failed to convert to CString")
-                } else {
-                    fn_name
-                };
-
-                self.builder.fn_call(
-                    fn_name.as_c_str(),
-                    fn_type,
-                    function,
-                    &mut [arg.value_ref()],
-                );
-
-                Ok(function.value())
-            }
+            ast::Expr::Call(call_expr) => self.visit_call_expr(call_expr),
             _ => {
                 todo!(
                     "visit_expr not implemented for this type of expression {:?}",
@@ -375,5 +349,70 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 );
             }
         }
+    }
+
+    fn visit_call_expr(&self, call_expr: &'ast ast::CallExpr) -> CodegenResult<Value<'llvm>> {
+        let first_arg = call_expr
+            .args
+            .first()
+            .expect("function should have at least one argument")
+            .expr
+            .as_ref();
+
+        let first_arg: u64 = match first_arg {
+            ast::Expr::Lit(val) => {
+                if let ast::Lit::Num(int) = val {
+                    int.value as u64
+                } else {
+                    todo!("console.log argument should be a number")
+                }
+            }
+            _ => 5,
+        };
+
+        let arg = self.module.type_i32().const_i32(first_arg);
+
+        let fn_name = match &call_expr.callee {
+            ast::Callee::Expr(expr) => match expr.as_ref() {
+                ast::Expr::Ident(ident) => CString::new(ident.sym.as_str())
+                    .expect("Failed to convert identifier to CString"),
+                ast::Expr::Member(member) => self.visit_member_expr(member)?.name().unwrap(),
+                _ => {
+                    todo!("only expressions are supported for function calls");
+                }
+            },
+            _ => {
+                todo!("only identifier are supported for function calls");
+            }
+        };
+
+        let function = self
+            .module
+            .get_named_function(fn_name.as_c_str())
+            .unwrap_or_else(|| {
+                panic!(
+                    "Function {} not found in the module",
+                    fn_name.to_string_lossy()
+                )
+            });
+
+        let fn_type = function.get_function_type();
+
+        let fn_ret_type = fn_type.get_ret_type();
+
+        let fn_name = if fn_ret_type.is_void() {
+            CString::new("").expect("Failed to convert to CString")
+        } else {
+            fn_name
+        };
+
+        self.builder.fn_call(
+            fn_name.as_c_str(),
+            fn_type,
+            function,
+            &mut [arg.value_ref()],
+        );
+
+        Ok(function.value())
     }
 }

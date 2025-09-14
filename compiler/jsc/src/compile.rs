@@ -115,6 +115,8 @@ impl Compiler {
 
         codegen.visit_program(&program);
 
+        codegen.dump_symbol_table();
+
         let mut buffer = MemoryBuffer::default();
         let target_machine = TargetMachine::default();
 

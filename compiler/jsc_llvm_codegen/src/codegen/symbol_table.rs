@@ -35,16 +35,59 @@ impl SymbolTable {
             None
         }
     }
+
+    /// Dump the whole symbol table for debugging purposes.
+    /// (includes also the children symbol tables)
+    pub fn dump(&self, parent_name: &str) {
+        println!("{:<30} {:<25} Name", "Parent Symbol", "Type");
+        println!("{}", "-".repeat(70));
+
+        let mut parent_type = "<None>";
+
+        if let Some(parent) = self.parent() {
+            parent
+                .borrow()
+                .get_symbol(parent_name.to_string())
+                .map(|s| {
+                    parent_type = s.type_name();
+                });
+        }
+
+        for (name, symbol) in &self.symbols {
+            println!(
+                "{:<30} {:<25} {}",
+                format!("{} ({})", parent_name, parent_type),
+                symbol.type_name(),
+                symbol.name()
+            );
+        }
+
+        println!();
+
+        let mut child_modules: Vec<_> = self
+            .symbols
+            .values()
+            .filter_map(|symbol| {
+                if let Symbol::Module { name, symbols } = symbol {
+                    Some((name, symbols))
+                } else {
+                    None
+                }
+            })
+            .collect();
+
+        for (name, symbols) in child_modules {
+            symbols.borrow().dump(name);
+        }
+    }
 }
 
 impl std::fmt::Debug for SymbolTable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "SymbolTable {{ symbols: {:?}, parent: {:?} }}",
-            self.symbols.keys(),
-            self.parent
-        )
+        for (name, symbol) in &self.symbols {
+            writeln!(f, "{} - {}", symbol.type_name(), name)?;
+        }
+        Ok(())
     }
 }
 
@@ -69,6 +112,13 @@ pub enum Symbol {
 }
 
 impl Symbol {
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Symbol::Variable { .. } => "Variable",
+            Symbol::Module { .. } => "Module",
+            Symbol::Function { .. } => "Function",
+        }
+    }
     /// Get the name of the symbol.
     pub fn name(&self) -> &str {
         match self {

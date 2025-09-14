@@ -18,6 +18,7 @@ pub trait AstVisitor<'ast, ReturnValue, ReturnType>: Sized {
     fn visit_pat(&self, pat: &'ast ast::Pat) -> ReturnValue;
     fn visit_block_stmt(&self, stmts: &'ast ast::BlockStmt);
     fn visit_member_expr(&self, member_expr: &'ast ast::MemberExpr) -> ReturnValue;
+    fn visit_call_expr(&self, call_expr: &'ast ast::CallExpr) -> ReturnValue;
 
     /// Function declarations defined in typescript are considered
     /// function to be mapped at link time.
