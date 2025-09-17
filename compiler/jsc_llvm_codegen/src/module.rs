@@ -8,9 +8,9 @@ use llvm_sys::core::{
     LLVMAddAttributeAtIndex, LLVMAddFunction, LLVMAddGlobal, LLVMAppendBasicBlockInContext,
     LLVMContextCreate, LLVMContextDispose, LLVMCreateStringAttribute, LLVMDisposeModule,
     LLVMDoubleTypeInContext, LLVMDumpModule, LLVMFunctionType, LLVMGetNamedFunction,
-    LLVMInt32TypeInContext, LLVMInt64TypeInContext, LLVMModuleCreateWithNameInContext,
-    LLVMPointerType, LLVMPrintModuleToString, LLVMSetDataLayout, LLVMSetGC, LLVMSetInitializer,
-    LLVMSetTarget, LLVMStructCreateNamed, LLVMVoidTypeInContext,
+    LLVMInt8TypeInContext, LLVMInt32TypeInContext, LLVMInt64TypeInContext,
+    LLVMModuleCreateWithNameInContext, LLVMPointerType, LLVMPrintModuleToString, LLVMSetDataLayout,
+    LLVMSetGC, LLVMSetInitializer, LLVMSetTarget, LLVMStructCreateNamed, LLVMVoidTypeInContext,
 };
 
 use llvm_sys::LLVMAttributeFunctionIndex;
@@ -155,7 +155,7 @@ impl<'llvm> Module {
                 .expect("Failed to create CString for gc_strategy");
             LLVMSetGC(fn_value.value_ref(), gc_strategy.as_ptr());
 
-            // Disable tail call optimization
+            //Disable tail call optimization
             self.add_fn_attribute(fn_value, b"disable-tail-calls", b"true");
         }
 
@@ -220,6 +220,11 @@ impl<'llvm> Module {
     /// Get a pointer type to the given `pointee_type`.
     pub fn type_ptr(&self, pointee_type: Type<'llvm>) -> Type<'llvm> {
         let type_ref = unsafe { LLVMPointerType(pointee_type.value_ref(), 0) };
+        Type::new(type_ref)
+    }
+
+    pub fn type_i8(&self) -> Type<'llvm> {
+        let type_ref = unsafe { LLVMInt8TypeInContext(self.ctx) };
         Type::new(type_ref)
     }
 

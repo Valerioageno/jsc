@@ -22,7 +22,16 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
     fn visit_program(&mut self, program: &'ast jsc_ast::Program) {
         // In order to keep the program simple as a script the whole program is a basic block.
         let main_fn_ret_type = self.module.type_i32();
-        let fn_type = self.module.create_fn_types(main_fn_ret_type, &mut []);
+        let i8_ty = self.module.type_i8();
+        let i8_ptr_ty = self.module.type_ptr(i8_ty);
+        let i8_ptr_ptr_ty = self.module.type_ptr(i8_ptr_ty);
+        let fn_type = self.module.create_fn_types(
+            main_fn_ret_type,
+            &mut [
+                self.module.type_i32().value_ref(),
+                i8_ptr_ptr_ty.value_ref(),
+            ],
+        );
         let main_block = self.module.add_fn_definition(fn_type, c"main").1;
         self.builder.pos_at_end(main_block);
 
@@ -176,7 +185,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         };
 
         self.builder.allocate_and_store(
-            self.module.type_i32(),
+            self.module.type_f64(),
             value,
             CString::new(name).unwrap().as_c_str(),
         );
@@ -211,7 +220,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             let ret_type = self.visit_ts_type_ann(ret_type).unwrap();
 
             // TODO: allow for dynamic arguments
-            let arg_type = self.module.type_i32().value_ref();
+            let arg_type = self.module.type_f64().value_ref();
 
             let fn_type = self.module.create_fn_types(ret_type, &mut [arg_type]);
 
@@ -377,7 +386,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 }
             }
             ast::Expr::Lit(value) => match value {
-                ast::Lit::Num(num) => Ok(self.module.type_i32().const_i32(num.value as u64)),
+                ast::Lit::Num(num) => Ok(self.module.type_f64().const_f64(num.value)),
                 _ => {
                     todo!(
                         "visit_expr not implemented for this literal type {:?}",
@@ -406,7 +415,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         let arg: Value = match first_arg {
             ast::Expr::Lit(val) => {
                 if let ast::Lit::Num(int) = val {
-                    self.module.type_i32().const_i32(int.value as u64)
+                    self.module.type_f64().const_f64(int.value)
                 } else {
                     todo!("console.log argument should be a number")
                 }
@@ -418,7 +427,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                         Symbol::Variable { name: _ } => {
                             let current_bb = self.builder.get_insert_block();
                             self.builder.load(
-                                self.module.type_i32(),
+                                self.module.type_f64(),
                                 current_bb.find_value_by_name(ident.sym.as_str()).unwrap(),
                             )
                         }
@@ -435,7 +444,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                     }
                 }
             }
-            _ => self.module.type_i32().const_i32(5),
+            _ => self.module.type_f64().const_f64(5_f64),
         };
 
         let fn_name = match &call_expr.callee {

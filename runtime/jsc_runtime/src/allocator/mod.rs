@@ -15,13 +15,11 @@ fn align_up(x: usize, align: usize) -> usize {
 pub mod os {
     use libc;
 
-    use crate::sys_calls;
-
     /// Reserve a region of memory with the given length (bytes)
     /// by mapping a memory object to the current process' address space.
     pub fn reserve(len: usize) -> (*mut u8, usize) {
         unsafe {
-            let pointer = sys_calls::mmap(
+            let pointer = libc::mmap(
                 core::ptr::null_mut(),
                 len,
                 libc::PROT_READ | libc::PROT_WRITE,
@@ -46,7 +44,7 @@ pub mod os {
     /// region starting at `base` and of length `len` (bytes).
     pub fn release(base: *mut u8, len: usize) -> Result<(), ReleaseError> {
         unsafe {
-            let result = sys_calls::munmap(base as *mut libc::c_void, len);
+            let result = libc::munmap(base as *mut libc::c_void, len);
 
             if result == 0 {
                 Ok(())

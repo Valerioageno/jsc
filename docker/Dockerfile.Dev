@@ -14,6 +14,7 @@ RUN ["echo", "Using Rust version: $(rustc --version)"]
 RUN ["rustup", "component", "add", "clippy"]
 RUN ["rustup", "component", "add", "rustfmt"]
 RUN ["cargo", "install", "cargo-watch"]
+RUN ["rustup", "target", "add", "x86_64-unknown-linux-musl"]
 
 
 # Commont aliases for convenience

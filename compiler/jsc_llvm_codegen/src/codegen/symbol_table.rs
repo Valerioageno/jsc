@@ -50,7 +50,7 @@ impl SymbolTable {
             }
         }
 
-        for (_name, symbol) in &self.symbols {
+        for symbol in self.symbols.values() {
             println!(
                 "{:<30} {:<25} {}",
                 format!("{} ({})", parent_name, parent_type),

@@ -1,2 +1,2 @@
 #!/bin/bash
-cd /jsc/runtime/jsc_runtime && cargo rustc --release --no-default-features -- -C codegen-units=1 --emit=obj && cd /jsc && cargo build --config opt-level=0
+cd /jsc/runtime && cargo build --release --target x86_64-unknown-linux-musl && cd /jsc && cargo build --config opt-level=0

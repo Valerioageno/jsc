@@ -8,6 +8,12 @@ pub struct MockProject {
     temp_dir: TempDir,
 }
 
+impl Default for MockProject {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MockProject {
     /// Create a new temporary project.
     pub fn new() -> Self {
