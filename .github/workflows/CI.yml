@@ -28,7 +28,7 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Build runtime
-        run: cd runtime/jsc_runtime && cargo rustc --release --no-default-features -- --emit=obj
+        run: cd runtime/jsc_runtime && cargo build --release --target x86_64-unknown-linux-musl 
 
       - name: Check linting
         run: cargo clippy --no-default-features -- -D warnings 
