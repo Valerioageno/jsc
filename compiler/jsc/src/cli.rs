@@ -56,7 +56,7 @@ impl From<OptLevel> for String {
 
 #[derive(Debug, Args, Clone)]
 pub struct CodegenArgs {
-    /// Set the optimization level for code generation (O1, O2, O3). Note: 'O' represents the character 'O', not the number zero.
+    /// Set the optimization level for code generation (O1, O2, O3).
     pub opt_level: OptLevel,
 }
 
