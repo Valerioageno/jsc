@@ -32,7 +32,7 @@ jobs:
 
       - name: Print libc installation path
         run: find / -name libc.a
-        ∂
+        
       - name: Check formatting
         run: cargo fmt --all -- --check
 
