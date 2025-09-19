@@ -28,13 +28,13 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Build runtime
-        run: cd runtime/jsc_runtime && cargo build --release --target x86_64-unknown-linux-musl 
+        run: cd runtime/ && cargo build --release --target x86_64-unknown-linux-musl 
 
       - name: Check linting
         run: cargo clippy --no-default-features -- -D warnings 
 
       - name: Run runtime tests
-        run: cd runtime/jsc_runtime cargo test 
+        run: cd runtime/ cargo test 
 
       - name: Run compiler tests
         run: cargo test 
