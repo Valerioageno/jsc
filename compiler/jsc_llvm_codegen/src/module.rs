@@ -3,12 +3,14 @@ use std::ffi::{CStr, CString};
 use crate::basic_block::BasicBlock;
 use crate::fn_value::FnValue;
 use crate::type_::Type;
+use crate::value::Value;
 use llvm_sys::core::{
-    LLVMAddAttributeAtIndex, LLVMAddFunction, LLVMAppendBasicBlockInContext, LLVMContextCreate,
-    LLVMContextDispose, LLVMCreateStringAttribute, LLVMDisposeModule, LLVMDoubleTypeInContext,
-    LLVMDumpModule, LLVMFunctionType, LLVMGetNamedFunction, LLVMInt32TypeInContext,
-    LLVMInt64TypeInContext, LLVMModuleCreateWithNameInContext, LLVMPrintModuleToString,
-    LLVMSetDataLayout, LLVMSetGC, LLVMSetTarget, LLVMVoidTypeInContext,
+    LLVMAddAttributeAtIndex, LLVMAddFunction, LLVMAddGlobal, LLVMAppendBasicBlockInContext,
+    LLVMContextCreate, LLVMContextDispose, LLVMCreateStringAttribute, LLVMDisposeModule,
+    LLVMDoubleTypeInContext, LLVMDumpModule, LLVMFunctionType, LLVMGetNamedFunction,
+    LLVMInt8TypeInContext, LLVMInt32TypeInContext, LLVMInt64TypeInContext,
+    LLVMModuleCreateWithNameInContext, LLVMPointerType, LLVMPrintModuleToString, LLVMSetDataLayout,
+    LLVMSetGC, LLVMSetInitializer, LLVMSetTarget, LLVMStructCreateNamed, LLVMVoidTypeInContext,
 };
 
 use llvm_sys::LLVMAttributeFunctionIndex;
@@ -57,6 +59,17 @@ impl<'llvm> Module {
         BasicBlock::new(block)
     }
 
+    /// Add a global variable to the module.
+    pub fn add_global(&'llvm self, value_type: Type<'llvm>, name: &CStr) -> Value<'llvm> {
+        unsafe {
+            Value::new(LLVMAddGlobal(
+                self.module,
+                value_type.value_ref(),
+                name.as_ptr(),
+            ))
+        }
+    }
+
     /// Get a function by its name from the module.
     pub fn get_named_function(&'llvm self, fn_name: &CStr) -> Option<FnValue<'llvm>> {
         let value_ref = unsafe { LLVMGetNamedFunction(self.module, fn_name.as_ptr()) };
@@ -93,7 +106,6 @@ impl<'llvm> Module {
     /// This function is used by the garbage collector to
     /// check if the references should be collected and if so collect them.
     pub fn declare_safepoint_poll(&'llvm self) {
-        println!("Declaring safepoint poll function");
         let fn_type = unsafe {
             Type::new(LLVMFunctionType(
                 self.type_void().value_ref(),
@@ -135,7 +147,7 @@ impl<'llvm> Module {
         &'llvm self,
         fn_type: Type<'llvm>,
         fn_name: &CStr,
-    ) -> BasicBlock<'llvm> {
+    ) -> (FnValue<'llvm>, BasicBlock<'llvm>) {
         let fn_value = self.add_fn_declaration(fn_type, fn_name);
 
         unsafe {
@@ -143,11 +155,11 @@ impl<'llvm> Module {
                 .expect("Failed to create CString for gc_strategy");
             LLVMSetGC(fn_value.value_ref(), gc_strategy.as_ptr());
 
-            // Disable tail call optimization
+            //Disable tail call optimization
             self.add_fn_attribute(fn_value, b"disable-tail-calls", b"true");
         }
 
-        self.append_basic_block(fn_value, fn_name)
+        (fn_value, self.append_basic_block(fn_value, fn_name))
     }
 
     /// Create all the types related to a function definition
@@ -186,9 +198,33 @@ impl<'llvm> Module {
         }
     }
 
+    /// Set the initializer for a global variable.
+    pub fn set_global_initializer(&self, global: Value<'llvm>, initializer: &Value<'llvm>) {
+        unsafe {
+            LLVMSetInitializer(global.value_ref(), initializer.value_ref());
+        }
+    }
+
+    /// Create a named struct type in the module's context.
+    pub fn create_named_struct(&self, name: &CStr) -> Type<'llvm> {
+        let type_ref = unsafe { LLVMStructCreateNamed(self.ctx, name.as_ptr()) };
+        Type::new(type_ref)
+    }
+
     /// Get a type reference representing a `f64` float.
     pub fn type_f64(&self) -> Type<'llvm> {
         let type_ref = unsafe { LLVMDoubleTypeInContext(self.ctx) };
+        Type::new(type_ref)
+    }
+
+    /// Get a pointer type to the given `pointee_type`.
+    pub fn type_ptr(&self, pointee_type: Type<'llvm>) -> Type<'llvm> {
+        let type_ref = unsafe { LLVMPointerType(pointee_type.value_ref(), 0) };
+        Type::new(type_ref)
+    }
+
+    pub fn type_i8(&self) -> Type<'llvm> {
+        let type_ref = unsafe { LLVMInt8TypeInContext(self.ctx) };
         Type::new(type_ref)
     }
 

@@ -4,12 +4,14 @@ use std::process;
 
 #[derive(Subcommand, Debug)]
 enum Command {
-    /// Compile the given file to executable (default command)
+    /// Compile the given source to executable (default command)
     Compile(CompileArgs),
+    /// Compile the given source and immediately execute it
+    Run(CompileArgs),
 }
 
 #[derive(Parser, Debug)]
-#[command(version, about = "The JavaScript compiler", long_about = None)]
+#[command(version, about = "The JavaScript Compiler", long_about = None)]
 struct Cli {
     #[clap(flatten)]
     compile_args: CompileArgs,
@@ -54,7 +56,7 @@ impl From<OptLevel> for String {
 
 #[derive(Debug, Args, Clone)]
 pub struct CodegenArgs {
-    /// Set the optimization level for code generation (O1, O2, O3). Note: 'O' represents the letter 'O', not the number zero.
+    /// Set the optimization level for code generation (O1, O2, O3).
     pub opt_level: OptLevel,
 }
 
@@ -111,8 +113,21 @@ pub fn run_cli() {
         None => {
             compile(&cli.compile_args);
         }
-        Some(Command::Compile(args)) => {
-            compile(args);
-        }
+        Some(command) => match command {
+            Command::Compile(args) => compile(args),
+            Command::Run(args) => {
+                compile(args);
+                let output = process::Command::new(&args.output)
+                    .stdout(process::Stdio::inherit())
+                    .stderr(process::Stdio::inherit())
+                    .output()
+                    .expect("Failed to execute compiled program");
+
+                if !output.status.success() {
+                    eprintln!("Subprocess failed with status: {}", output.status);
+                    process::exit(1);
+                }
+            }
+        },
     }
 }

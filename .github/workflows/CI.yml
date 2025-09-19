@@ -6,8 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+env:
+  # Required for linking using the rustup targets. To be removed when 
+  # JSC will manage the targets internally.
+  RUSTUP_HOME: /root/.rustup
+
 jobs:
-  # TODO: check if this job applies also for the runtime folder
   lint-formatting-and-tests:
     runs-on: ubuntu-latest
     container:
@@ -17,24 +21,32 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install curl
-        run: apt-get install -y curl
+        run: apt-get update && apt-get install -y curl
 
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
-          toolchain: 1.88.0
+          toolchain: 1.88
           components: clippy, rustfmt
+          # Eventually targets will be managed by JSC
+          target: x86_64-unknown-linux-musl
 
+      - name: Print libc installation path
+        shell: bash
+        run: |
+          # Avoid permission noise
+          find / -xdev -type f -name 'libc.a' 2>/dev/null
+        
       - name: Check formatting
         run: cargo fmt --all -- --check
 
       - name: Build runtime
-        run: cd runtime/jsc_runtime && cargo rustc --release --no-default-features -- --emit=obj
+        run: cd runtime/ && cargo build --release --target x86_64-unknown-linux-musl 
 
       - name: Check linting
         run: cargo clippy --no-default-features -- -D warnings 
 
       - name: Run runtime tests
-        run: cd runtime/jsc_runtime cargo test 
+        run: cd runtime/ cargo test 
 
       - name: Run compiler tests
         run: cargo test 

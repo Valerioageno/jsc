@@ -1,4 +1,5 @@
 use crate::builder::Builder;
+use crate::fn_value::FnValue;
 use crate::memory_buffer::MemoryBuffer;
 use crate::module::Module;
 use crate::target_machine::TargetMachine;
@@ -22,6 +23,7 @@ pub struct CodeGen<'llvm> {
     /// Used for keeping track of symbols in the top scope.
     pub(super) symbol_table: SymbolTableRef,
     pub(super) current_scope: SymbolTableRef,
+    pub(super) current_function: Option<FnValue<'llvm>>,
 }
 
 impl<'llvm> CodeGen<'llvm> {
@@ -35,25 +37,30 @@ impl<'llvm> CodeGen<'llvm> {
             builder,
             symbol_table: symbol_table.clone(),
             current_scope: symbol_table.clone(),
+            current_function: None,
         }
     }
 
+    pub fn dump_symbol_table(&self) {
+        println!(">>> Dumping Symbol Table:");
+        self.symbol_table.borrow().dump("Global");
+    }
+
+    /// Enter a new scope and return the old scope.
     pub fn enter_scope(&mut self) -> SymbolTableRef {
         let old_scope = self.current_scope.clone();
         let new_scope = Rc::new(RefCell::new(SymbolTable::new(Some(old_scope.clone()))));
+
         self.current_scope = new_scope;
         old_scope
     }
 
-    pub fn exit_scope(&mut self) -> SymbolTableRef {
-        let exited_scope = self.current_scope.clone();
-        if let Some(parent) = exited_scope.borrow().parent() {
-            self.current_scope = parent;
-        } else {
-            panic!("Cannot exit scope: No parent scope available.");
-        }
-
-        exited_scope
+    /// Exit the current scope and return to the parent scope.
+    pub fn exit_scope(&mut self, current: SymbolTableRef) {
+        self.current_scope = current
+            .borrow()
+            .parent()
+            .unwrap_or(self.symbol_table.clone());
     }
 
     /// Print the LLVM IR of the module to stdout.
@@ -85,7 +92,9 @@ impl<'llvm> CodeGen<'llvm> {
                 "O2" => "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O2>,verify",
                 "O3" => "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O3>,verify",
                 // Default optimization level
-                _ => "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O1>,verify",
+                //_ => "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O1>,verify",
+                // For development purpose we skip some passes.
+                _ => "default<O1>,verify",
             };
 
             let pipeline = CString::new(pipeline).unwrap();

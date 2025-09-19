@@ -115,8 +115,14 @@ impl Compiler {
 
         codegen.visit_program(&program);
 
+        codegen.dump_symbol_table();
+
         let mut buffer = MemoryBuffer::default();
-        let target_machine = TargetMachine::default();
+        let target_machine = TargetMachine::new(
+            c"x86_64-unknown-linux-musl".into(),
+            c"raptorlake".into(),
+            c"".into(),
+        );
 
         codegen.run_optimization_passes(&target_machine, self.otp_level.into());
 
@@ -141,8 +147,17 @@ impl Compiler {
 
         if jsc_linker::link_elf(vec![
             "ld.lld",
+            "-static",
+            "-nostdlib",
+            "/root/.rustup/toolchains/1.88-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained/crt1.o",
+            "/root/.rustup/toolchains/1.88-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained/crti.o",
             &tmp_dir.join("runtime.a").to_string_lossy(),
             &tmp_dir.join("program.o").to_string_lossy(),
+            "/root/.rustup/toolchains/1.88-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained/crtn.o",
+            "/root/.rustup/toolchains/1.88-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained/libc.a",
+            // TODO: Let JSC load the correct lib archives
+            "/root/.rustup/toolchains/1.88-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained/libunwind.a",
+            "/usr/lib/gcc/x86_64-linux-gnu/12/libgcc.a",
             "-o",
             &out_file.to_string_lossy(),
         ])

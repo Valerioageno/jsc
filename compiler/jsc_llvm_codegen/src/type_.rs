@@ -1,7 +1,7 @@
 use crate::value::Value;
 use llvm_sys::LLVMTypeKind::LLVMVoidTypeKind;
 use llvm_sys::core::{
-    LLVMConstInt, LLVMConstReal, LLVMDumpType, LLVMGetReturnType, LLVMGetTypeKind,
+    LLVMConstInt, LLVMConstNull, LLVMConstReal, LLVMDumpType, LLVMGetReturnType, LLVMGetTypeKind,
 };
 use llvm_sys::prelude::LLVMTypeRef;
 use std::marker::PhantomData;
@@ -61,6 +61,16 @@ impl<'llvm> Type<'llvm> {
 
     pub fn const_i64(self, n: u64) -> Value<'llvm> {
         let value_ref = unsafe { LLVMConstInt(self.0, n, 0) }; // Assuming i32 is represented as a float
+        Value::new(value_ref)
+    }
+
+    /// Get null value of the given type.
+    ///
+    ///# Safety
+    ///
+    /// Type must be a pointer.
+    pub unsafe fn const_null(self) -> Value<'llvm> {
+        let value_ref = unsafe { LLVMConstNull(self.0) };
         Value::new(value_ref)
     }
 
