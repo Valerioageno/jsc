@@ -30,6 +30,9 @@ jobs:
           # Eventually targets will be managed by JSC
           target: x86_64-unknown-linux-musl
 
+      - name: Print libc installation path
+        run: find / -name libc.a
+        ∂
       - name: Check formatting
         run: cargo fmt --all -- --check
 
