@@ -23,6 +23,10 @@ jobs:
           toolchain: 1.88.0
           components: clippy, rustfmt
 
+      # Temporary target
+      - name: Install x86_64-unknown-linux-musl target
+        run: rustup target add x86_64-unknown-linux-musl
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 
