@@ -7,7 +7,6 @@ on:
     branches: [main]
 
 jobs:
-  # TODO: check if this job applies also for the runtime folder
   lint-formatting-and-tests:
     runs-on: ubuntu-latest
     container:
@@ -17,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install curl
-        run: apt-get install -y curl
+        run: apt-get update && apt-get install -y curl
 
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
