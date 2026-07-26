@@ -9,6 +9,7 @@ use std::fmt;
 use std::path::PathBuf;
 
 const RUNTIME_OBJ_FILE: &[u8] = include_bytes!("../jsc_runtime.a");
+const RUST_RUNTIME_LIBS_PATH: &str = "/root/.rustup/toolchains/1.89-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained";
 
 pub enum CompilationError {
     MissingSource,
@@ -149,14 +150,14 @@ impl Compiler {
             "ld.lld",
             "-static",
             "-nostdlib",
-            "/root/.rustup/toolchains/1.88-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained/crt1.o",
-            "/root/.rustup/toolchains/1.88-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained/crti.o",
+            &format!("{RUST_RUNTIME_LIBS_PATH}/crt1.o"),
+            &format!("{RUST_RUNTIME_LIBS_PATH}/crti.o"),
             &tmp_dir.join("runtime.a").to_string_lossy(),
             &tmp_dir.join("program.o").to_string_lossy(),
-            "/root/.rustup/toolchains/1.88-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained/crtn.o",
-            "/root/.rustup/toolchains/1.88-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained/libc.a",
+            &format!("{RUST_RUNTIME_LIBS_PATH}/crtn.o"),
             // TODO: Let JSC load the correct lib archives
-            "/root/.rustup/toolchains/1.88-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-musl/lib/self-contained/libunwind.a",
+            &format!("{RUST_RUNTIME_LIBS_PATH}/libc.a"),
+            &format!("{RUST_RUNTIME_LIBS_PATH}/libunwind.a"),
             "/usr/lib/gcc/x86_64-linux-gnu/12/libgcc.a",
             "-o",
             &out_file.to_string_lossy(),

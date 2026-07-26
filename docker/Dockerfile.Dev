@@ -9,7 +9,7 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
 
 ENV PATH="/root/.cargo/bin:${PATH}"
 
-RUN ["rustup", "default", "1.88"]
+RUN ["rustup", "default", "1.89"]
 RUN ["echo", "Using Rust version: $(rustc --version)"]
 RUN ["rustup", "component", "add", "clippy"]
 RUN ["rustup", "component", "add", "rustfmt"]
