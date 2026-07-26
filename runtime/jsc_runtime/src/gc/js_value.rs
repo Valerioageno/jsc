@@ -7,6 +7,7 @@ pub const TAG_FALSE: u64 = 0x7FFB_0000_000;
 /// Nan-boxed JavaScript value representation.
 /// This box represents either a pointer to a JSString or a double-precision float.
 #[repr(C)]
+#[derive(Debug)]
 pub struct JSValue(u64);
 
 impl JSValue {
@@ -42,20 +43,9 @@ impl JSValue {
     pub fn is_number(&self) -> bool {
         (self.0 & 0x7FF8_0000_0000_0000) != 0x7FF8_0000_0000_0000
     }
-    /// Convert the JSValue to a f64 if it is a number.
-    pub fn to_string(&self) -> String {
-        if self.is_number() {
-            self.0.to_string()
-        } else {
-            match self.0 {
-                TAG_UNDEFINED => "undefined".to_string(),
-                TAG_NULL => "null".to_string(),
-                TAG_TRUE => "true".to_string(),
-                TAG_FALSE => "false".to_string(),
-                // TODO: Deal here with the pointer value
-                _ => "[object Object]".to_string(),
-            }
-        }
+
+    pub fn inner(&self) -> u64 {
+        if self.is_number() { self.0 } else { todo!() }
     }
 }
 

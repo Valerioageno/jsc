@@ -4,5 +4,5 @@ use crate::gc::js_value::JSValue;
 pub extern "C" fn console_log(value: f64) {
     let value = JSValue::from(value);
 
-    println!("{}", value.to_string());
+    libc_print::libc_println!("{}", value.inner());
 }
