@@ -35,50 +35,6 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         let main_block = self.module.add_fn_definition(fn_type, c"main").1;
         self.builder.pos_at_end(main_block);
 
-        // Add static variable to hold the heap context.
-        let heap = self.module.create_named_struct(c"JscContext");
-        let heap_ptr_type = self.module.type_ptr(heap);
-        let global_var = self.module.add_global(heap_ptr_type, c"jsc_heap");
-        unsafe {
-            self.module
-                .set_global_initializer(global_var, &heap_ptr_type.const_null());
-        }
-
-        // Declare the external function to create a new heap context.
-        self.module.add_fn_declaration(
-            self.module.create_fn_types(
-                self.module.type_ptr(heap),
-                &mut [self.module.type_i32().value_ref()],
-            ),
-            c"__internal_jsc_context_new",
-        );
-
-        self.module.add_fn_declaration(
-            self.module.create_fn_types(
-                self.module.type_ptr(heap),
-                &mut [
-                    self.module.type_i32().value_ref(),
-                    self.module.type_i32().value_ref(),
-                ],
-            ),
-            c"__internal_jsc_string_new",
-        );
-
-        // Create a new heap and store it in the global variable.
-        let initial_heap_size = self.module.type_i32().const_i32(1024 * 1024); // 1MB
-        let jsc_context = self.builder.fn_call(
-            c"__internal_jsc_context_new",
-            self.module.create_fn_types(
-                self.module.type_ptr(heap),
-                &mut [self.module.type_i32().value_ref()],
-            ),
-            self.module
-                .get_named_function(c"__internal_jsc_context_new")
-                .expect("Function __internal_jsc_context_new not found in the module"),
-            &mut [initial_heap_size.value_ref()],
-        );
-        self.builder.store(jsc_context, global_var);
-
         self.visit_modules(&program.modules);
 
         self.builder.pos_at_end(main_block);

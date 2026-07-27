@@ -35,13 +35,6 @@ impl<'llvm> Builder<'llvm> {
         unsafe { LLVMBuildRet(self.builder, ret.value_ref()) };
     }
 
-    pub fn store(&self, value: Value<'llvm>, dest: Value<'llvm>) -> Value<'llvm> {
-        let value_ref =
-            unsafe { LLVMBuildStore(self.builder, value.value_ref(), dest.value_ref()) };
-
-        Value::new(value_ref)
-    }
-
     pub fn load(&self, ty: Type, ptr: Value<'llvm>) -> Value<'llvm> {
         let value_ref = unsafe {
             LLVMBuildLoad2(
