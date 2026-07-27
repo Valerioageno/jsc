@@ -130,10 +130,10 @@ impl Compiler {
         codegen.dump_module();
         codegen.compile_to_obj(&mut buffer, target_machine);
 
-        if !self.output_folder.exists() {
-            if let Err(_e) = std::fs::create_dir(&self.output_folder) {
-                return Err(CompilationError::FailedToCreateDistFolder);
-            }
+        if !self.output_folder.exists()
+            && let Err(_e) = std::fs::create_dir(&self.output_folder)
+        {
+            return Err(CompilationError::FailedToCreateDistFolder);
         }
 
         self.generate_runtime_source()?;
@@ -181,10 +181,10 @@ impl Compiler {
 
         let tmp_dir = self.output_folder.join("tmp");
 
-        if !tmp_dir.exists() {
-            if let Err(_e) = std::fs::create_dir(&tmp_dir) {
-                return Err(CompilationError::FailedToCreateDistFolder);
-            }
+        if !tmp_dir.exists()
+            && let Err(_e) = std::fs::create_dir(&tmp_dir)
+        {
+            return Err(CompilationError::FailedToCreateDistFolder);
         }
 
         let runtime_file = tmp_dir.join(RUNTIME_FILE);

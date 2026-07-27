@@ -44,10 +44,10 @@ impl SymbolTable {
 
         let mut parent_type = "<None>";
 
-        if let Some(parent) = self.parent() {
-            if let Some(s) = parent.borrow().get_symbol(parent_name.to_string()) {
-                parent_type = s.type_name();
-            }
+        if let Some(parent) = self.parent()
+            && let Some(s) = parent.borrow().get_symbol(parent_name.to_string())
+        {
+            parent_type = s.type_name();
         }
 
         for symbol in self.symbols.values() {
