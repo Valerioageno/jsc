@@ -92,9 +92,7 @@ impl<'llvm> CodeGen<'llvm> {
                 "O2" => "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O2>,verify",
                 "O3" => "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O3>,verify",
                 // Default optimization level
-                //_ => "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O1>,verify",
-                // For development purpose we skip some passes.
-                _ => "default<O1>,verify",
+                _ => "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O1>,verify",
             };
 
             let pipeline = CString::new(pipeline).unwrap();

@@ -407,7 +407,26 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             ast::Callee::Expr(expr) => match expr.as_ref() {
                 ast::Expr::Ident(ident) => CString::new(ident.sym.as_str())
                     .expect("Failed to convert identifier to CString"),
-                ast::Expr::Member(member) => self.visit_member_expr(member)?.name().unwrap(),
+                ast::Expr::Member(member) => {
+                    let id = match (*member.obj).clone() {
+                        ast::Expr::Ident(ident) => ident.sym.to_string(),
+                        _ => panic!("Unsupported member object"),
+                    };
+                    let prop = match &member.prop {
+                        ast::MemberProp::Ident(ident) => ident.sym.to_string(),
+                        _ => panic!("Unsupported member property"),
+                    };
+                    let scope = self.current_scope.borrow();
+                    let symbols = match scope.get_symbol(id).expect("Module not found in scope") {
+                        Symbol::Module { symbols, .. } => symbols.clone(),
+                        _ => panic!("Symbol is not a module"),
+                    };
+                    let sym = symbols
+                        .borrow()
+                        .get_symbol(prop)
+                        .expect("Function not found in module");
+                    CString::new(sym.name()).expect("Failed to convert name to CString")
+                }
                 _ => {
                     todo!("only expressions are supported for function calls");
                 }
