@@ -59,4 +59,8 @@ impl<'llvm> BasicBlock<'llvm> {
             None
         }
     }
+
+    pub fn has_terminator(&self) -> bool {
+        unsafe { !llvm_sys::core::LLVMGetBasicBlockTerminator(self.0).is_null() }
+    }
 }

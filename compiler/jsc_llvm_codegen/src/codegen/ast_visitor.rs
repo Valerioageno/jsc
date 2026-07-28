@@ -107,6 +107,9 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             ast::Stmt::Block(block) => {
                 self.visit_block_stmt(block);
             }
+            ast::Stmt::Return(ret_stmt) => {
+                self.visit_return_stmt(ret_stmt);
+            }
             _ => {
                 todo!(
                     "visit_stmt not implemented for this type of statement {:?}",
@@ -114,6 +117,17 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 );
             }
         }
+    }
+
+    fn visit_return_stmt(&mut self, stmt: &'ast ast::ReturnStmt) {
+        let ret_val = if let Some(arg) = &stmt.arg {
+            self.visit_expr(arg.as_ref())
+                .expect("Failed to visit_expr in visit_return_stmt")
+        } else {
+            self.module.type_void().const_void()
+        };
+
+        self.builder.ret(ret_val);
     }
 
     fn visit_block_stmt(&mut self, block: &'ast ast::BlockStmt) {
@@ -204,7 +218,11 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
 
                 if let Some(body) = &fn_decl.function.body {
                     self.visit_block_stmt(body);
-                    self.builder.ret(self.module.type_void().const_void());
+                    let current_bb = self.builder.get_insert_block();
+
+                    if !current_bb.has_terminator() {
+                        self.builder.ret(self.module.type_void().const_void());
+                    }
 
                     self.current_function = wrapping_fn;
                     self.builder.pos_at_end(prev_bb);
@@ -239,6 +257,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
     ) -> CodegenResult<Type<'llvm>> {
         match keyword_type.kind {
             ast::TsKeywordTypeKind::TsVoidKeyword => Ok(self.module.type_void()),
+            ast::TsKeywordTypeKind::TsNumberKeyword => Ok(self.module.type_f64()),
             _ => {
                 todo!(
                     "visit_ts_keyword_type not implemented for this type {:?}",
@@ -456,13 +475,13 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             fn_name
         };
 
-        self.builder.fn_call(
+        let call_result = self.builder.fn_call(
             fn_name.as_c_str(),
             fn_type,
             function,
             &mut [arg.value_ref()],
         );
 
-        Ok(function.value())
+        Ok(call_result)
     }
 }
