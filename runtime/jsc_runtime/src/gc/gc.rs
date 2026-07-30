@@ -1,7 +1,7 @@
 use core::{ffi, ptr};
 
 use super::js_value::{JSValue, TAG_UNDEFINED};
-use crate::allocator::{__internal_jsc_context_new, JscContext};
+use crate::allocator::JscContext;
 
 const GC_HEADER_SIZE: usize = 8;
 
@@ -10,7 +10,7 @@ static mut GC_CONTEXT: *mut JscContext = ptr::null_mut();
 #[unsafe(no_mangle)]
 pub extern "C" fn gc_init(_: f64) -> f64 {
     unsafe {
-        GC_CONTEXT = __internal_jsc_context_new(0); // 0 → DEFAULT_CHUNK_SIZE (256 KB)
+        GC_CONTEXT = JscContext::new(0); // 0 → DEFAULT_CHUNK_SIZE (256 KB)
     }
     f64::from_bits(TAG_UNDEFINED)
 }

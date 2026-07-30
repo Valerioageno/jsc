@@ -1,4 +1,4 @@
-use core::{ffi, mem, ptr};
+use core::{mem, ptr};
 
 const ALIGN: usize = 16;
 const DEFAULT_CHUNK_SIZE: usize = 256 * 1024; // 256 KB
@@ -137,9 +137,33 @@ pub struct JscContext {
 }
 
 impl JscContext {
+    #[inline]
+    pub fn new(initial_size: usize) -> *mut Self {
+        unsafe {
+            let context = os::reserve(mem::size_of::<Self>()).0 as *mut JscContext;
+
+            if context.is_null() {
+                return ptr::null_mut();
+            }
+
+            ptr::write(
+                context,
+                JscContext {
+                    head: ptr::null_mut(),
+                },
+            );
+
+            if !(*context).init(initial_size.max(DEFAULT_CHUNK_SIZE)) {
+                os::release(context as *mut u8, mem::size_of::<JscContext>()).ok();
+                return ptr::null_mut();
+            }
+            context
+        }
+    }
+
     /// Initialize the existing JscContext with a chunk of `initial_capacity` bytes.
     #[inline]
-    pub fn init(&mut self, initial_capacity: usize) -> bool {
+    fn init(&mut self, initial_capacity: usize) -> bool {
         if self.head.is_null() {
             self.head = unsafe { Chunk::new(initial_capacity.max(DEFAULT_CHUNK_SIZE)) };
         }
@@ -184,42 +208,6 @@ impl JscContext {
 
         unsafe { (*self.head).alloc(size) }
     }
-}
-
-/// Create a new JscContext with a starting chunk of at least `initial_size` bytes.
-#[unsafe(no_mangle)]
-pub extern "C" fn __internal_jsc_context_new(initial_size: usize) -> *mut JscContext {
-    unsafe {
-        let context = os::reserve(mem::size_of::<JscContext>()).0 as *mut JscContext;
-
-        if context.is_null() {
-            return ptr::null_mut();
-        }
-
-        ptr::write(
-            context,
-            JscContext {
-                head: ptr::null_mut(),
-            },
-        );
-
-        if !(*context).init(initial_size.max(DEFAULT_CHUNK_SIZE)) {
-            os::release(context as *mut u8, mem::size_of::<JscContext>()).ok();
-            return ptr::null_mut();
-        }
-        context
-    }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn __internal_jsc_context_alloc(
-    context: *mut JscContext,
-    size: usize,
-) -> *mut ffi::c_void {
-    if context.is_null() || size == 0 {
-        return ptr::null_mut();
-    }
-    unsafe { (*context).alloc(size) as *mut ffi::c_void }
 }
 
 #[cfg(test)]
