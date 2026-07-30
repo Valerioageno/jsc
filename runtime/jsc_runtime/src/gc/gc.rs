@@ -43,7 +43,7 @@ pub extern "C" fn gc_alloc(boxed_value: f64) -> f64 {
         (raw.add(GC_HEADER_SIZE) as *mut i64).write(int_value);
     }
 
-    f64::from_bits(JSValue::from(raw as *mut ffi::c_void).inner())
+    f64::from_bits(JSValue::from(raw as *mut ffi::c_void).value())
 }
 
 #[unsafe(no_mangle)]

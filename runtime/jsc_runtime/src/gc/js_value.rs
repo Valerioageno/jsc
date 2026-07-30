@@ -12,13 +12,14 @@ pub const TAG_FALSE: u64 = 0x7FFB_0000_0000_0000;
 pub const TAG_PTR: u64 = 0x7FFC_0000_0000_0000;
 
 /// NaN-boxed JavaScript value representation.
+/// Stored as u64 for direct bitwise operations (avoiding from_bits/to_bits).
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
 pub struct JSValue(u64);
 
 impl JSValue {
     pub fn is_number(&self) -> bool {
-        (self.0 & TAG_MASK) < TAG_UNDEFINED
+        self.0 >> 63 == 1 || (self.0 & TAG_MASK) < TAG_UNDEFINED
     }
     pub fn is_undefined(&self) -> bool {
         self.0 == TAG_UNDEFINED
@@ -33,6 +34,7 @@ impl JSValue {
         (self.0 & TAG_MASK) == TAG_PTR
     }
 
+    /// Convert the held number into a f64
     pub fn as_number(&self) -> f64 {
         f64::from_bits(self.0)
     }
@@ -41,7 +43,7 @@ impl JSValue {
         self.0 == TAG_TRUE
     }
 
-    pub fn inner(&self) -> u64 {
+    pub fn value(&self) -> u64 {
         self.0
     }
 

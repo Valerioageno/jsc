@@ -369,6 +369,47 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                     );
                 }
             },
+            ast::Expr::Unary(unary_expr) => match unary_expr.op {
+                ast::UnaryOp::Minus => {
+                    if let ast::Expr::Lit(ast::Lit::Num(num)) = unary_expr.arg.as_ref() {
+                        Ok(self.module.type_f64().const_f64(-num.value))
+                    } else {
+                        todo!("Unary minus on non-literal")
+                    }
+                }
+                ast::UnaryOp::Plus => {
+                    if let ast::Expr::Lit(ast::Lit::Num(num)) = unary_expr.arg.as_ref() {
+                        Ok(self.module.type_f64().const_f64(num.value.abs()))
+                    } else {
+                        todo!("Unary plus on non-literal")
+                    }
+                }
+                _ => todo!("Unary operator not implemented yet"),
+            },
+            ast::Expr::Ident(ident) => {
+                let current_scope = self.current_scope.borrow();
+                if let Some(symbol) = current_scope.get_symbol(ident.sym.to_string()) {
+                    match symbol {
+                        Symbol::Variable { name: _ } => {
+                            let current_bb = self.builder.get_insert_block();
+                            Ok(self.builder.load(
+                                self.module.type_f64(),
+                                current_bb.find_value_by_name(ident.sym.as_str()).unwrap(),
+                            ))
+                        }
+                        _ => {
+                            panic!("Only variables are supported as arguments to console.log")
+                        }
+                    }
+                } else {
+                    // Variable is not declared in the current scope.
+                    if let Some(wrapping_fn) = self.current_function {
+                        Ok(wrapping_fn.get_param(0).expect("Failed to get param"))
+                    } else {
+                        panic!("No current function to get parameter from");
+                    }
+                }
+            }
             ast::Expr::Call(call_expr) => self.visit_call_expr(call_expr),
             _ => {
                 todo!(
@@ -387,40 +428,9 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             .expr
             .as_ref();
 
-        let arg: Value = match first_arg {
-            ast::Expr::Lit(val) => {
-                if let ast::Lit::Num(int) = val {
-                    self.module.type_f64().const_f64(int.value)
-                } else {
-                    todo!("console.log argument should be a number")
-                }
-            }
-            ast::Expr::Ident(ident) => {
-                let current_scope = self.current_scope.borrow();
-                if let Some(symbol) = current_scope.get_symbol(ident.sym.to_string()) {
-                    match symbol {
-                        Symbol::Variable { name: _ } => {
-                            let current_bb = self.builder.get_insert_block();
-                            self.builder.load(
-                                self.module.type_f64(),
-                                current_bb.find_value_by_name(ident.sym.as_str()).unwrap(),
-                            )
-                        }
-                        _ => {
-                            panic!("Only variables are supported as arguments to console.log")
-                        }
-                    }
-                } else {
-                    // Variable is not declared in the current scope.
-                    if let Some(wrapping_fn) = self.current_function {
-                        wrapping_fn.get_param(0).unwrap()
-                    } else {
-                        panic!("No current function to get parameter from");
-                    }
-                }
-            }
-            _ => self.module.type_f64().const_f64(5_f64),
-        };
+        let arg = self
+            .visit_expr(first_arg)
+            .expect("Failed to read first_arg");
 
         let fn_name = match &call_expr.callee {
             ast::Callee::Expr(expr) => match expr.as_ref() {
