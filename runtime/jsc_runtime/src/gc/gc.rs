@@ -21,18 +21,19 @@ pub extern "C" fn gc_safepoint_poll() {}
 #[unsafe(no_mangle)]
 pub extern "C" fn gc_alloc(boxed_value: f64) -> f64 {
     let js = JSValue::from(boxed_value);
-    let int_value = if js.is_number() {
-        js.as_number() as i64
-    } else {
-        0
-    };
+
+    if js.is_number() {
+        return js.as_number();
+    }
+
+    let raw_bits: u64 = js.value();
 
     let ctx = unsafe { GC_CONTEXT };
     if ctx.is_null() {
         return f64::from_bits(TAG_UNDEFINED);
     }
 
-    let total = GC_HEADER_SIZE + core::mem::size_of::<i64>();
+    let total = GC_HEADER_SIZE + core::mem::size_of::<f64>();
     let raw = unsafe { (*ctx).alloc(total) };
     if raw.is_null() {
         return f64::from_bits(TAG_UNDEFINED);
@@ -40,7 +41,7 @@ pub extern "C" fn gc_alloc(boxed_value: f64) -> f64 {
 
     unsafe {
         raw.write_bytes(0, GC_HEADER_SIZE);
-        (raw.add(GC_HEADER_SIZE) as *mut i64).write(int_value);
+        (raw.add(GC_HEADER_SIZE) as *mut u64).write(raw_bits);
     }
 
     f64::from_bits(JSValue::from(raw as *mut ffi::c_void).value())
@@ -50,12 +51,16 @@ pub extern "C" fn gc_alloc(boxed_value: f64) -> f64 {
 pub extern "C" fn gc_read(boxed_ptr: f64) -> f64 {
     let js = JSValue::from(boxed_ptr);
 
+    if js.is_number() {
+        return js.as_number();
+    }
+
     let ptr = js.as_ptr();
     if ptr.is_null() {
         return f64::from_bits(TAG_UNDEFINED);
     }
 
-    let value = unsafe { ((ptr as *mut u8).add(GC_HEADER_SIZE) as *const i64).read() };
+    let value = unsafe { ((ptr as *mut u8).add(GC_HEADER_SIZE) as *const u64).read() };
 
-    value as f64
+    f64::from_bits(value)
 }
