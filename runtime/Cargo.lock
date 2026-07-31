@@ -3,10 +3,31 @@
 version = 4
 
 [[package]]
-name = "jsc_runtime"
+name = "jsc_allocator"
+version = "0.1.0"
+dependencies = [
+ "jsc_os",
+]
+
+[[package]]
+name = "jsc_gc"
+version = "0.1.0"
+dependencies = [
+ "jsc_allocator",
+]
+
+[[package]]
+name = "jsc_os"
 version = "0.1.0"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "jsc_runtime"
+version = "0.1.0"
+dependencies = [
+ "jsc_gc",
  "libc-print",
 ]
 

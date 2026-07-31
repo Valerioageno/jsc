@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["jsc_runtime"]
+members = [ "jsc_allocator", "jsc_gc", "jsc_os","jsc_runtime"]
 
 [profile.release]
 panic = "abort"

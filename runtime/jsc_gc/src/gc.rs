@@ -1,7 +1,7 @@
 use core::{ffi, ptr};
 
 use super::js_value::{JSValue, TAG_UNDEFINED};
-use crate::allocator::JscContext;
+use jsc_allocator::JscContext;
 
 const GC_HEADER_SIZE: usize = 8;
 const OBJ_META_SIZE: usize = 8;

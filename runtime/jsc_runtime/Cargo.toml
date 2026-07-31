@@ -8,5 +8,5 @@ name = "jsc_runtime"
 crate-type = ["staticlib"]
 
 [dependencies]
-libc = { version = "0.2", default-features = false }
+jsc_gc= { path = "../jsc_gc" }
 libc-print = "0.5.0"
