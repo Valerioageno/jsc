@@ -5,7 +5,7 @@ declare function gc_init(): number;
 export function init(): number {
 		return gc_init()
 }
-export function alloc(value: number): number {
+export function alloc(value: any): number {
 		return gc_alloc(value)
 }
 

@@ -4,6 +4,8 @@ use super::js_value::{JSValue, TAG_UNDEFINED};
 use crate::allocator::JscContext;
 
 const GC_HEADER_SIZE: usize = 8;
+const OBJ_META_SIZE: usize = 8;
+const OBJ_INITIAL_CAPACITY: u32 = 8;
 
 static mut GC_CONTEXT: *mut JscContext = ptr::null_mut();
 
@@ -20,31 +22,33 @@ pub extern "C" fn gc_safepoint_poll() {}
 
 #[unsafe(no_mangle)]
 pub extern "C" fn gc_alloc(boxed_value: f64) -> f64 {
-    let js = JSValue::from(boxed_value);
-
-    if js.is_number() {
-        return js.as_number();
-    }
-
-    let raw_bits: u64 = js.value();
-
-    let ctx = unsafe { GC_CONTEXT };
-    if ctx.is_null() {
-        return f64::from_bits(TAG_UNDEFINED);
-    }
-
-    let total = GC_HEADER_SIZE + core::mem::size_of::<f64>();
-    let raw = unsafe { (*ctx).alloc(total) };
-    if raw.is_null() {
-        return f64::from_bits(TAG_UNDEFINED);
-    }
-
     unsafe {
-        raw.write_bytes(0, GC_HEADER_SIZE);
-        (raw.add(GC_HEADER_SIZE) as *mut u64).write(raw_bits);
-    }
+        let js = JSValue::from(boxed_value);
 
-    f64::from_bits(JSValue::from(raw as *mut ffi::c_void).value())
+        if js.is_number() || js.is_boolean() || js.is_null() || js.is_undefined() {
+            return boxed_value;
+        }
+
+        let slots_bytes = OBJ_INITIAL_CAPACITY as usize * 2 * core::mem::size_of::<u64>();
+        let total = GC_HEADER_SIZE + OBJ_META_SIZE + slots_bytes;
+        let ctx = GC_CONTEXT;
+        if ctx.is_null() {
+            return f64::from_bits(TAG_UNDEFINED);
+        }
+        let raw = (*ctx).alloc(total);
+        if !raw.is_null() {
+            raw.write_bytes(0, GC_HEADER_SIZE);
+        }
+        if raw.is_null() {
+            return f64::from_bits(TAG_UNDEFINED);
+        }
+
+        raw.add(GC_HEADER_SIZE)
+            .write_bytes(0, OBJ_META_SIZE + slots_bytes);
+        (raw.add(GC_HEADER_SIZE) as *mut u32).write(OBJ_INITIAL_CAPACITY);
+
+        f64::from_bits(JSValue::from(raw as *mut ffi::c_void).value())
+    }
 }
 
 #[unsafe(no_mangle)]

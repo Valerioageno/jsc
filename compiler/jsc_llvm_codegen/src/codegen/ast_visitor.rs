@@ -366,6 +366,20 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             }
             ast::Expr::Lit(value) => match value {
                 ast::Lit::Num(num) => Ok(self.module.type_f64().const_f64(num.value)),
+                ast::Lit::Null(_) => Ok(self
+                    .module
+                    .type_f64()
+                    // NanBoxed value defined in the runtime
+                    .const_f64(f64::from_bits(0x7FF9_0000_0000_0000))),
+                ast::Lit::Bool(val) => {
+                    // NanBoxed value defined in the runtime
+                    let bool_tag = if val.value {
+                        0x7FFA_0000_0000_0000
+                    } else {
+                        0x7FFB_0000_0000_0000
+                    };
+                    Ok(self.module.type_f64().const_f64(f64::from_bits(bool_tag)))
+                }
                 _ => {
                     todo!(
                         "visit_expr not implemented for this literal type {:?}",
