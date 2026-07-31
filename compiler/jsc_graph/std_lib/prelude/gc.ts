@@ -1,9 +1,9 @@
 declare function gc_alloc(value: number): number; // returns ptr-as-i64
 declare function gc_read(ptr: number): number;
-declare function gc_init(val: number): number;
+declare function gc_init(): number;
 
-export function init(val: number): number {
-		return gc_init(val)
+export function init(): number {
+		return gc_init()
 }
 export function alloc(value: number): number {
 		return gc_alloc(value)

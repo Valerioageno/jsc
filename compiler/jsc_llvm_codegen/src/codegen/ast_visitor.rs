@@ -189,10 +189,14 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
 
             let ret_type = self.visit_ts_type_ann(ret_type).unwrap();
 
-            // TODO: allow for dynamic arguments
-            let arg_type = self.module.type_f64().value_ref();
+            let mut param_types: Vec<*mut llvm_sys::LLVMType> = fn_decl
+                .function
+                .params
+                .iter()
+                .map(|_| self.module.type_f64().value_ref())
+                .collect();
 
-            let fn_type = self.module.create_fn_types(ret_type, &mut [arg_type]);
+            let fn_type = self.module.create_fn_types(ret_type, &mut param_types);
 
             // If the function is simply declared (without a body) we write the function
             // declaration in the LLVM module as if the function is defined in another
@@ -421,16 +425,15 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
     }
 
     fn visit_call_expr(&mut self, call_expr: &'ast ast::CallExpr) -> CodegenResult<Value<'llvm>> {
-        let first_arg = call_expr
+        let mut args: Vec<*mut llvm_sys::LLVMValue> = call_expr
             .args
-            .first()
-            .expect("function should have at least one argument")
-            .expr
-            .as_ref();
-
-        let arg = self
-            .visit_expr(first_arg)
-            .expect("Failed to read first_arg");
+            .iter()
+            .map(|arg| {
+                self.visit_expr(arg.expr.as_ref())
+                    .expect("Failed to visit_expr")
+                    .value_ref()
+            })
+            .collect();
 
         let fn_name = match &call_expr.callee {
             ast::Callee::Expr(expr) => match expr.as_ref() {
@@ -485,12 +488,9 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             fn_name
         };
 
-        let call_result = self.builder.fn_call(
-            fn_name.as_c_str(),
-            fn_type,
-            function,
-            &mut [arg.value_ref()],
-        );
+        let call_result = self
+            .builder
+            .fn_call(fn_name.as_c_str(), fn_type, function, &mut args);
 
         Ok(call_result)
     }

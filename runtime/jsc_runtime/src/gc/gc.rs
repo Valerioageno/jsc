@@ -8,7 +8,7 @@ const GC_HEADER_SIZE: usize = 8;
 static mut GC_CONTEXT: *mut JscContext = ptr::null_mut();
 
 #[unsafe(no_mangle)]
-pub extern "C" fn gc_init(_: f64) -> f64 {
+pub extern "C" fn gc_init() -> f64 {
     unsafe {
         GC_CONTEXT = JscContext::new(0); // 0 → DEFAULT_CHUNK_SIZE (256 KB)
     }
