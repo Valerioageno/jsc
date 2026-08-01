@@ -1,7 +1,7 @@
 #![no_std]
 
 use core::{mem, ptr};
-use jsc_os::os;
+use jsc_os::memory;
 
 const ALIGN: usize = 16;
 const DEFAULT_CHUNK_SIZE: usize = 256 * 1024; // 256 KB
@@ -45,7 +45,7 @@ impl Chunk {
         let page_header = mem::size_of::<Self>();
         // Ensure the capacity is aligned by adding ALIGN
         let required_memory = page_header + capacity + ALIGN;
-        let (base, len) = os::reserve(required_memory);
+        let (base, len) = memory::reserve(required_memory);
 
         if base.is_null() || len < required_memory {
             return ptr::null_mut();
@@ -98,7 +98,7 @@ impl JscContext {
     #[inline]
     pub fn new(initial_size: usize) -> *mut Self {
         unsafe {
-            let context = os::reserve(mem::size_of::<Self>()).0 as *mut JscContext;
+            let context = memory::reserve(mem::size_of::<Self>()).0 as *mut JscContext;
 
             if context.is_null() {
                 return ptr::null_mut();
@@ -112,7 +112,7 @@ impl JscContext {
             );
 
             if !(*context).init(initial_size.max(DEFAULT_CHUNK_SIZE)) {
-                os::release(context as *mut u8, mem::size_of::<JscContext>()).ok();
+                memory::release(context as *mut u8, mem::size_of::<JscContext>()).ok();
                 return ptr::null_mut();
             }
             context
