@@ -1,10 +1,20 @@
-/// Reserve a region of memory with the given length (bytes)
-/// by mapping a memory object to the current process' address space.
-pub fn reserve(len: usize) -> (*mut u8, usize) {
+fn page_align(len: usize) -> usize {
+    let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) as usize };
+    (len + page_size - 1) & !(page_size - 1)
+}
+
+#[derive(Debug)]
+pub enum ReserveError {
+    MapFailed,
+}
+
+/// Reserve a page of memory of minimum the given length (length depends on the kernel)
+pub fn reserve(len: usize) -> Result<(*mut u8, usize), ReserveError> {
+    let aligned_len = page_align(len);
     unsafe {
         let pointer = libc::mmap(
             core::ptr::null_mut(),
-            len,
+            aligned_len,
             libc::PROT_READ | libc::PROT_WRITE,
             libc::MAP_PRIVATE | libc::MAP_ANONYMOUS,
             -1 as libc::c_int,
@@ -12,9 +22,9 @@ pub fn reserve(len: usize) -> (*mut u8, usize) {
         );
 
         if pointer == libc::MAP_FAILED {
-            (core::ptr::null_mut(), 0)
+            Err(ReserveError::MapFailed)
         } else {
-            (pointer as *mut u8, len)
+            Ok((pointer as *mut u8, aligned_len))
         }
     }
 }
@@ -23,9 +33,13 @@ pub enum ReleaseError {
     MunmapFailed,
 }
 
-/// Release to the OS the whole memory page that contains the
-/// region starting at `base` and of length `len` (bytes).
-pub fn release(base: *mut u8, len: usize) -> Result<(), ReleaseError> {
+/// Release to the OS the memory region starting at `base` of length `len`.
+///
+/// # Safety
+/// - `base` must be page-aligned
+/// - `len` must be the page-aligned length
+/// - The region must not be accessed after this call
+pub unsafe fn release(base: *mut u8, len: usize) -> Result<(), ReleaseError> {
     unsafe {
         let result = libc::munmap(base as *mut libc::c_void, len);
 

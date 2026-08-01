@@ -45,7 +45,7 @@ impl Chunk {
         let page_header = mem::size_of::<Self>();
         // Ensure the capacity is aligned by adding ALIGN
         let required_memory = page_header + capacity + ALIGN;
-        let (base, len) = memory::reserve(required_memory);
+        let (base, len) = memory::reserve(required_memory).expect("Failed to map memory");
 
         if base.is_null() || len < required_memory {
             return ptr::null_mut();
@@ -98,7 +98,9 @@ impl JscContext {
     #[inline]
     pub fn new(initial_size: usize) -> *mut Self {
         unsafe {
-            let context = memory::reserve(mem::size_of::<Self>()).0 as *mut JscContext;
+            let context = memory::reserve(mem::size_of::<Self>())
+                .expect("Failed to reserve memory")
+                .0 as *mut JscContext;
 
             if context.is_null() {
                 return ptr::null_mut();
