@@ -1,5 +1,6 @@
 fn page_align(len: usize) -> usize {
     let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) as usize };
+    // Round up to the closest multiple of powers of 2
     (len + page_size - 1) & !(page_size - 1)
 }
 
