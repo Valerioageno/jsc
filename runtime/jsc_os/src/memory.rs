@@ -9,7 +9,7 @@ pub enum ReserveError {
     MapFailed,
 }
 
-/// Reserve a page of memory of minimum the given length (length depends on the kernel)
+/// Reserve a page of memory of minimum the given length
 pub fn reserve(len: usize) -> Result<(*mut u8, usize), ReserveError> {
     let aligned_len = page_align(len);
     unsafe {
