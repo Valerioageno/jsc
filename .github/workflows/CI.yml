@@ -46,7 +46,7 @@ jobs:
         run: cargo clippy --no-default-features -- -D warnings 
 
       - name: Run runtime tests
-        run: cd runtime/ cargo test 
+        run: cd runtime/ && cargo test 
 
       - name: Run compiler tests
         run: cargo test 
