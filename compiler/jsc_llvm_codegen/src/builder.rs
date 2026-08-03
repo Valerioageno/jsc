@@ -4,8 +4,9 @@ use crate::module::Module;
 use crate::type_::Type;
 use crate::value::Value;
 use llvm_sys::core::{
-    LLVMBuildAlloca, LLVMBuildCall2, LLVMBuildFAdd, LLVMBuildLoad2, LLVMBuildRet, LLVMBuildStore,
-    LLVMCreateBuilderInContext, LLVMDisposeBuilder, LLVMGetInsertBlock, LLVMPositionBuilderAtEnd,
+    LLVMBuildAlloca, LLVMBuildCall2, LLVMBuildFAdd, LLVMBuildFSub, LLVMBuildLoad2, LLVMBuildRet,
+    LLVMBuildStore, LLVMCreateBuilderInContext, LLVMDisposeBuilder, LLVMGetInsertBlock,
+    LLVMPositionBuilderAtEnd,
 };
 
 use llvm_sys::prelude::{LLVMBuilderRef, LLVMValueRef};
@@ -65,6 +66,19 @@ impl<'llvm> Builder<'llvm> {
     pub fn fadd(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {
         let value = unsafe {
             LLVMBuildFAdd(
+                self.builder,
+                lhs.value_ref(),
+                rhs.value_ref(),
+                c"fadd".as_ptr(),
+            )
+        };
+        Value::new(value)
+    }
+
+    /// Emit a fsub instruction.
+    pub fn fsub(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {
+        let value = unsafe {
+            LLVMBuildFSub(
                 self.builder,
                 lhs.value_ref(),
                 rhs.value_ref(),

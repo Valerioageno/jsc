@@ -356,6 +356,10 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                         let value = self.builder.fadd(left, right);
                         Ok(value)
                     }
+                    ast::BinaryOp::Sub => {
+                        let value = self.builder.fsub(left, right);
+                        Ok(value)
+                    }
                     _ => {
                         todo!(
                             "visit_expr not implemented for this binary operation {:?}",
