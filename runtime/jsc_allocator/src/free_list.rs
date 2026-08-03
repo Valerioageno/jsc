@@ -69,6 +69,8 @@ impl FreeList {
         let mut page = self.pages;
         while !page.is_null() {
             unsafe {
+                // TODO: This step should stop when `self.head` is reached cause that part of the heap
+                // was already iterated during the previous step
                 if let Some(ptr) = self.find_fit((*page).base, size, false) {
                     return Ok(ptr);
                 }

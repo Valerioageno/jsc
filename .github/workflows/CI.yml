@@ -45,8 +45,12 @@ jobs:
       - name: Check linting
         run: cargo clippy --no-default-features -- -D warnings 
 
-      - name: Run runtime tests
-        run: cd runtime/ && cargo test 
+        # jsc_runtime is a staticlib crate, hence cannot run unit tests
+        # right from the crate.
+        #
+        # For now just targeting the specific crates
+      - name: Run jsc_allocator tests
+        run: cd runtime/jsc_allocator && cargo test 
 
       - name: Run compiler tests
         run: cargo test 
