@@ -94,6 +94,12 @@ pub enum Symbol {
         /// The name needs to be stored since every
         /// symbol gets renamed in order to avoid name clashes.
         name: String,
+        /// In case the variable is an object it holds its own symbols
+        symbols: Option<SymbolTableRef>,
+    },
+    ObjectKey {
+        /// In case the key is an object it holds its own symbols
+        symbols: Option<SymbolTableRef>,
     },
     Function {
         /// The name needs to be stored since every
@@ -114,14 +120,16 @@ impl Symbol {
             Symbol::Variable { .. } => "Variable",
             Symbol::Module { .. } => "Module",
             Symbol::Function { .. } => "Function",
+            Symbol::ObjectKey { .. } => "ObjectKey",
         }
     }
     /// Get the name of the symbol.
     pub fn name(&self) -> &str {
         match self {
-            Symbol::Variable { name } => name,
+            Symbol::Variable { name, .. } => name,
             Symbol::Module { name, .. } => name,
             Symbol::Function { name } => name,
+            Symbol::ObjectKey { .. } => "object key",
         }
     }
 }

@@ -11,6 +11,7 @@ use llvm_sys::transforms::pass_builder::{
     LLVMCreatePassBuilderOptions, LLVMDisposePassBuilderOptions, LLVMRunPasses,
 };
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::rc::Rc;
 
@@ -24,6 +25,14 @@ pub struct CodeGen<'llvm> {
     pub(super) symbol_table: SymbolTableRef,
     pub(super) current_scope: SymbolTableRef,
     pub(super) current_function: Option<FnValue<'llvm>>,
+    /// Tracks the field-scope of an object literal, keyed by the name of the
+    /// variable it gets bound to (stable across store/load, unlike a `Value`
+    /// reconstructed from a reloaded, NaN-boxed pointer).
+    pub(super) object_scopes: HashMap<String, SymbolTableRef>,
+    /// Short-lived hand-off: set by `visit_object_lit` right before it exits
+    /// its scope, and consumed by whichever caller binds the literal to a name
+    /// (e.g. `visit_var_declarator`) to populate `object_scopes`.
+    pub(super) last_object_scope: Option<SymbolTableRef>,
 }
 
 impl<'llvm> CodeGen<'llvm> {
@@ -38,6 +47,8 @@ impl<'llvm> CodeGen<'llvm> {
             symbol_table: symbol_table.clone(),
             current_scope: symbol_table.clone(),
             current_function: None,
+            object_scopes: HashMap::new(),
+            last_object_scope: None,
         }
     }
 
@@ -58,9 +69,6 @@ impl<'llvm> CodeGen<'llvm> {
     /// Exit the current scope and return to the parent scope.
     pub fn exit_scope(&mut self, current: SymbolTableRef) {
         self.current_scope = current
-            .borrow()
-            .parent()
-            .unwrap_or(self.symbol_table.clone());
     }
 
     /// Print the LLVM IR of the module to stdout.
