@@ -5,7 +5,7 @@ use core::ptr::addr_of_mut;
 use super::js_value::{JSValue, TAG_UNDEFINED};
 use jsc_allocator::free_list::FreeList;
 
-const GC_HEADER_SIZE: usize = 8;
+pub const GC_HEADER_SIZE: usize = 8;
 const OBJ_META_SIZE: usize = 8;
 const OBJ_INITIAL_CAPACITY: u32 = 8;
 

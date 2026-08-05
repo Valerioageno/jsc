@@ -9,4 +9,4 @@ crate-type = ["staticlib"]
 
 [dependencies]
 jsc_gc= { path = "../jsc_gc" }
-libc-print = "0.5.0"
+jsc_os = { path = "../jsc_os" }

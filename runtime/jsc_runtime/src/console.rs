@@ -1,5 +1,7 @@
 use jsc_gc::js_value::JSValue;
 
+use core::fmt::Write;
+
 pub trait Output {
     fn write_bytes(&mut self, bytes: &[u8]);
     fn write_str(&mut self, s: &str) {
@@ -13,8 +15,19 @@ impl Output for LibcSink {
     fn write_bytes(&mut self, bytes: &[u8]) {
         unsafe {
             // prints raw bytes, no allocation
-            libc_print::libc_print!("{}", core::str::from_utf8_unchecked(bytes));
+            let _ = jsc_os::io::stdout::write(core::str::from_utf8_unchecked(bytes));
         }
+    }
+}
+
+/// Adapts an `Output` sink to `core::fmt::Write` so `f64`'s `Display` impl
+/// (available in `core`, no allocation required) can be used directly.
+struct FmtAdapter<'a, O: Output>(&'a mut O);
+
+impl<'a, O: Output> core::fmt::Write for FmtAdapter<'a, O> {
+    fn write_str(&mut self, s: &str) -> core::fmt::Result {
+        self.0.write_str(s);
+        Ok(())
     }
 }
 
@@ -26,12 +39,13 @@ unsafe fn write_object<O: Output>(out: &mut O, js: JSValue) {
             return;
         }
 
-        let cap_ptr = obj_ptr as *const u32;
+        // Metadata (capacity, len) sits after the GC header, not at offset 0.
+        let cap_ptr = (obj_ptr as *const u8).add(jsc_gc::gc::GC_HEADER_SIZE) as *const u32;
         let len_ptr = cap_ptr.add(1);
         let len = *len_ptr as usize;
         let slots = len_ptr.add(1) as *const usize; // [key_ptr, val_bits] pairs
 
-        out.write_str("{");
+        out.write_str("{ ");
         for i in 0..len {
             let key_ptr = *slots.add(i * 2) as *const core::ffi::c_char;
             let val_bits = *slots.add(i * 2 + 1) as u64;
@@ -53,7 +67,7 @@ unsafe fn write_object<O: Output>(out: &mut O, js: JSValue) {
             }
         }
 
-        out.write_str("}");
+        out.write_str(" }");
     }
 }
 
@@ -65,8 +79,7 @@ fn write_js_value<O: Output>(out: &mut O, v: JSValue) {
     } else if v.is_boolean() {
         out.write_str(if v.as_boolean() { "true" } else { "false" });
     } else if v.is_number() {
-        // Use your existing no_std number printer utility here:
-        out.write_str("<number>");
+        let _ = write!(FmtAdapter(out), "{}", v.as_number());
     } else if v.is_ptr() {
         unsafe { write_object(out, v) };
     } else {
@@ -76,22 +89,28 @@ fn write_js_value<O: Output>(out: &mut O, v: JSValue) {
 #[unsafe(no_mangle)]
 
 pub extern "C" fn console_log(value: f64) {
+    use jsc_os::io::write::{LIBC_STDOUT, LibCWriter};
+
     let js_value = JSValue::from(value);
+    let mut out = LibCWriter::new(LIBC_STDOUT);
 
     if js_value.is_number() {
-        libc_print::libc_println!("{}", js_value.as_number());
+        let _ = out.write_fmt(format_args!("{}", js_value.as_number()));
+        let _ = out.write_nl();
     } else if js_value.is_ptr() {
-        libc_print::libc_println!("[object Object] @{:p}", js_value.as_ptr());
         unsafe {
-            let mut out = LibcSink;
-            write_object(&mut out, js_value); // <- no return value
-            libc_print::libc_println!(""); // newline
+            let mut sink = LibcSink;
+            write_object(&mut sink, js_value); // <- no return value
+            let _ = jsc_os::io::stdout::write(jsc_os::io::write::LIBC_NEWLINE);
         }
     } else if js_value.is_undefined() {
-        libc_print::libc_println!("undefined");
+        let _ = jsc_os::io::stdout::write("undefined");
+        let _ = out.write_nl();
     } else if js_value.is_null() {
-        libc_print::libc_println!("null");
+        let _ = jsc_os::io::stdout::write("null");
+        let _ = out.write_nl();
     } else if js_value.is_boolean() {
-        libc_print::libc_println!("{}", js_value.as_boolean());
+        let _ = out.write_fmt(format_args!("{}", js_value.as_boolean()));
+        let _ = out.write_nl();
     }
 }
