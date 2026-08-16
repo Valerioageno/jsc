@@ -101,8 +101,6 @@ pub enum Symbol {
         /// In case the key is an object it holds its own symbols
         symbols: Option<SymbolTableRef>,
     },
-    /// The implicit `__proto__` link every object literal is given.
-    Proto,
     Function {
         /// The name needs to be stored since every
         /// symbol gets renamed in order to avoid name clashes.
@@ -123,7 +121,6 @@ impl Symbol {
             Symbol::Module { .. } => "Module",
             Symbol::Function { .. } => "Function",
             Symbol::ObjectKey { .. } => "ObjectKey",
-            Symbol::Proto => "Proto",
         }
     }
     /// Get the name of the symbol.
@@ -133,7 +130,6 @@ impl Symbol {
             Symbol::Module { name, .. } => name,
             Symbol::Function { name } => name,
             Symbol::ObjectKey { .. } => "object key",
-            Symbol::Proto => "__proto__",
         }
     }
 }

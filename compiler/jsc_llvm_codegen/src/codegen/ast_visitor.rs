@@ -357,21 +357,13 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                         _ => return Err("unsupported member property".into()),
                     };
 
-                    let Some(obj_scope) = self.object_scopes.get(&name) else {
-                        return Err("variable is not an object with tracked symbols".into());
-                    };
-
-                    let Some(prop_symbol) = obj_scope.borrow().get_symbol(prop.clone()) else {
-                        return Err("object property not found in symbol table".into());
-                    };
-
                     let current_bb = self.builder.get_insert_block();
                     let alloca = current_bb
                         .find_value_by_name(&name)
                         .ok_or_else(|| "variable not found in current basic block".to_string())?;
                     let tagged = self.builder.load(self.module.type_f64(), alloca);
 
-                    if matches!(prop_symbol, Symbol::Proto) {
+                    if prop == "__proto__" {
                         let f64_ty = self.module.type_f64();
                         let result = self.call_extern(
                             c"gc_object_get_proto",
@@ -381,6 +373,14 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                         );
 
                         return Ok(result);
+                    }
+
+                    let Some(obj_scope) = self.object_scopes.get(&name) else {
+                        return Err("variable is not an object with tracked symbols".into());
+                    };
+
+                    if obj_scope.borrow().get_symbol(prop.clone()).is_none() {
+                        return Err("object property not found in symbol table".into());
                     }
 
                     // Declare: gc_object_get(f64, i8*) -> f64  -- matches the actual Rust signature.
@@ -585,10 +585,6 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         let parent_scope = self.enter_scope();
         let i8_ptr_type = self.module.type_ptr(self.module.type_i8());
         let f64_ty = self.module.type_f64();
-
-        self.current_scope
-            .borrow_mut()
-            .add_symbol("__proto__".to_string(), Symbol::Proto);
 
         let default_proto = self.call_extern(c"gc_global_object_proto", f64_ty, &mut [], &mut []);
 
