@@ -57,42 +57,6 @@ impl<'llvm> Builder<'llvm> {
         }
     }
 
-    pub fn ptr_to_int(&self, ptr: Value<'llvm>, int_ty: Type<'llvm>) -> Value<'llvm> {
-        unsafe {
-            let v = llvm_sys::core::LLVMBuildPtrToInt(
-                self.builder,
-                ptr.value_ref(),
-                int_ty.value_ref(),
-                c"ptr2int".as_ptr(),
-            );
-            Value::new(v)
-        }
-    }
-
-    pub fn or(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {
-        unsafe {
-            let v = llvm_sys::core::LLVMBuildOr(
-                self.builder,
-                lhs.value_ref(),
-                rhs.value_ref(),
-                c"or".as_ptr(),
-            );
-            Value::new(v)
-        }
-    }
-
-    pub fn bitcast(&self, v: Value<'llvm>, dst_ty: Type<'llvm>) -> Value<'llvm> {
-        unsafe {
-            let out = llvm_sys::core::LLVMBuildBitCast(
-                self.builder,
-                v.value_ref(),
-                dst_ty.value_ref(),
-                c"bitcast".as_ptr(),
-            );
-            Value::new(out)
-        }
-    }
-
     pub fn allocate_and_store(&self, ty: Type, value: Value<'llvm>, name: &CStr) -> Value<'llvm> {
         let assign = self.alloca(ty, name);
         let value_ref =

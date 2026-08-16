@@ -2,14 +2,19 @@ use core::ffi;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 
-use super::js_value::{JSValue, TAG_UNDEFINED};
+use super::js_value::{JSValue, TAG_NULL, TAG_UNDEFINED};
 use jsc_allocator::free_list::FreeList;
 
 pub const GC_HEADER_SIZE: usize = 8;
+
+pub const OBJ_PROTO_SIZE: usize = core::mem::size_of::<JSValue>();
 const OBJ_META_SIZE: usize = 8;
 const OBJ_INITIAL_CAPACITY: u32 = 8;
 
 static mut ALLOCATOR: MaybeUninit<FreeList> = MaybeUninit::uninit();
+
+// Root object referenced as __proto__ in other created objects
+static mut GLOBAL_OBJECT_PROTO: MaybeUninit<f64> = MaybeUninit::uninit();
 
 #[unsafe(no_mangle)]
 pub extern "C" fn gc_init() {
@@ -17,11 +22,20 @@ pub extern "C" fn gc_init() {
         addr_of_mut!(ALLOCATOR).write(MaybeUninit::new(
             FreeList::try_new().expect("GC - Failed to init allocator"),
         ));
+        addr_of_mut!(GLOBAL_OBJECT_PROTO)
+            .write(MaybeUninit::new(gc_alloc_object(f64::from_bits(TAG_NULL))));
     }
 }
 
 pub fn get_allocator() -> *mut FreeList {
     unsafe { (*addr_of_mut!(ALLOCATOR)).as_mut_ptr() }
+}
+
+/// Boxed `f64` JSValue for the shared root object -- the default `proto`
+/// used by every object literal until an explicit proto is supported.
+#[unsafe(no_mangle)]
+pub extern "C" fn gc_global_object_proto() -> f64 {
+    unsafe { (*addr_of_mut!(GLOBAL_OBJECT_PROTO)).assume_init() }
 }
 
 #[unsafe(no_mangle)]
@@ -32,14 +46,14 @@ pub extern "C" fn gc_alloc(boxed_value: f64) -> f64 {
         return boxed_value;
     }
 
-    gc_alloc_object()
+    gc_alloc_object(gc_global_object_proto())
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn gc_alloc_object() -> f64 {
+pub extern "C" fn gc_alloc_object(proto: f64) -> f64 {
     unsafe {
         let slots_bytes = OBJ_INITIAL_CAPACITY as usize * 2 * core::mem::size_of::<u64>();
-        let total = GC_HEADER_SIZE + OBJ_META_SIZE + slots_bytes;
+        let total = GC_HEADER_SIZE + OBJ_PROTO_SIZE + OBJ_META_SIZE + slots_bytes;
         let allocator = get_allocator();
 
         if allocator.is_null() {
@@ -55,10 +69,28 @@ pub extern "C" fn gc_alloc_object() -> f64 {
         }
 
         raw.add(GC_HEADER_SIZE)
-            .write_bytes(0, OBJ_META_SIZE + slots_bytes);
-        (raw.add(GC_HEADER_SIZE) as *mut u32).write(OBJ_INITIAL_CAPACITY);
+            .write_bytes(0, OBJ_PROTO_SIZE + OBJ_META_SIZE + slots_bytes);
+        (raw.add(GC_HEADER_SIZE) as *mut u64).write(proto.to_bits());
+        let cap_ptr = raw.add(GC_HEADER_SIZE + OBJ_PROTO_SIZE) as *mut u32;
+        cap_ptr.write(OBJ_INITIAL_CAPACITY);
 
         f64::from_bits(JSValue::from(raw as *mut ffi::c_void).value())
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn gc_object_get_proto(obj_boxed: f64) -> f64 {
+    unsafe {
+        let obj = JSValue::from(obj_boxed);
+
+        if !obj.is_ptr() {
+            return f64::from_bits(TAG_UNDEFINED);
+        }
+
+        let obj_ptr = obj.as_ptr();
+        let proto_bits = ((obj_ptr as *mut u8).add(GC_HEADER_SIZE) as *mut u64).read();
+
+        f64::from_bits(proto_bits)
     }
 }
 
@@ -81,8 +113,9 @@ pub extern "C" fn gc_object_set(
 
         let obj_ptr = obj.as_ptr();
 
-        // Metadata (capacity, len) sits after the GC header, not at offset 0.
-        let cap_ptr = (obj_ptr as *mut u8).add(GC_HEADER_SIZE) as *mut u32;
+        // Metadata (capacity, len) sits after the GC header and proto field,
+        // not at offset 0.
+        let cap_ptr = (obj_ptr as *mut u8).add(GC_HEADER_SIZE + OBJ_PROTO_SIZE) as *mut u32;
         let len_ptr = cap_ptr.add(1);
         let capacity = *cap_ptr as usize;
         let len = *len_ptr as usize;
@@ -123,38 +156,44 @@ pub extern "C" fn gc_object_get(obj_boxed: f64, key: *const core::ffi::c_char) -
             return f64::from_bits(TAG_UNDEFINED);
         }
 
-        let obj = JSValue::from(obj_boxed);
-
-        if !obj.is_ptr() {
-            return f64::from_bits(TAG_UNDEFINED);
-        }
-
-        let obj_ptr = obj.as_ptr();
-
-        // Metadata (capacity, len) sits after the GC header, not at offset 0.
-        let cap_ptr = (obj_ptr as *mut u8).add(GC_HEADER_SIZE) as *mut u32;
-        let len_ptr = cap_ptr.add(1);
-        let len = *len_ptr as usize;
-
         let key_bytes: &[u8] = core::ffi::CStr::from_ptr(key).to_bytes();
 
-        let slots = len_ptr.add(1) as *mut usize;
-        // Linear scan, byte compare (mirrors gc_object_set's lookup).
-        for i in 0..len {
-            let slot_key_ptr = *slots.add(i * 2) as *const core::ffi::c_char;
-            if slot_key_ptr.is_null() {
-                continue;
+        let mut current = JSValue::from(obj_boxed);
+
+        loop {
+            if !current.is_ptr() {
+                return f64::from_bits(TAG_UNDEFINED);
             }
 
-            let slot_key_bytes: &[u8] = core::ffi::CStr::from_ptr(slot_key_ptr).to_bytes();
+            let obj_ptr = current.as_ptr();
 
-            if slot_key_bytes == key_bytes {
-                let value_bits = *slots.add(i * 2 + 1) as u64;
+            let cap_ptr = (obj_ptr as *mut u8).add(GC_HEADER_SIZE + OBJ_PROTO_SIZE) as *mut u32;
+            let len_ptr = cap_ptr.add(1);
+            let len = *len_ptr as usize;
+
+            let slots = len_ptr.add(1) as *mut usize;
+            let mut found = None;
+            for i in 0..len {
+                let slot_key_ptr = *slots.add(i * 2) as *const core::ffi::c_char;
+                if slot_key_ptr.is_null() {
+                    continue;
+                }
+
+                let slot_key_bytes: &[u8] = core::ffi::CStr::from_ptr(slot_key_ptr).to_bytes();
+
+                if slot_key_bytes == key_bytes {
+                    found = Some(*slots.add(i * 2 + 1) as u64);
+                    break;
+                }
+            }
+
+            if let Some(value_bits) = found {
                 return f64::from_bits(value_bits);
             }
-        }
 
-        f64::from_bits(TAG_UNDEFINED)
+            let proto_bits = ((obj_ptr as *mut u8).add(GC_HEADER_SIZE) as *mut u64).read();
+            current = JSValue::from(f64::from_bits(proto_bits));
+        }
     }
 }
 

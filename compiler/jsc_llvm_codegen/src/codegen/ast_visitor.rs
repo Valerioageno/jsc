@@ -35,6 +35,8 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         let main_block = self.module.add_fn_definition(fn_type, c"main").1;
         self.builder.pos_at_end(main_block);
 
+        self.call_extern(c"gc_init", self.module.type_void(), &mut [], &mut []);
+
         self.visit_modules(&program.modules);
 
         self.builder.pos_at_end(main_block);
@@ -315,8 +317,6 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         &mut self,
         member_expr: &'ast ast::MemberExpr,
     ) -> CodegenResult<Value<'llvm>> {
-        let symbol_table = self.current_scope.borrow();
-
         let id = match (*member_expr.obj).clone() {
             ast::Expr::Ident(ident) => ident.sym.to_string(),
             _ => {
@@ -326,7 +326,12 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 );
             }
         };
-        if let Some(sy) = symbol_table.get_symbol(id) {
+        // Fetch (and clone) the symbol, then drop the borrow immediately --
+        // several match arms below need `&mut self` (e.g. via call_extern),
+        // which would otherwise conflict with a borrow held for the whole
+        // function body.
+        let sy = self.current_scope.borrow().get_symbol(id);
+        if let Some(sy) = sy {
             match sy {
                 Symbol::Module { name: _, symbols } => {
                     let prop = match &member_expr.prop {
@@ -356,9 +361,9 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                         return Err("variable is not an object with tracked symbols".into());
                     };
 
-                    if obj_scope.borrow().get_symbol(prop.clone()).is_none() {
+                    let Some(prop_symbol) = obj_scope.borrow().get_symbol(prop.clone()) else {
                         return Err("object property not found in symbol table".into());
-                    }
+                    };
 
                     let current_bb = self.builder.get_insert_block();
                     let alloca = current_bb
@@ -366,24 +371,31 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                         .ok_or_else(|| "variable not found in current basic block".to_string())?;
                     let tagged = self.builder.load(self.module.type_f64(), alloca);
 
+                    if matches!(prop_symbol, Symbol::Proto) {
+                        let f64_ty = self.module.type_f64();
+                        let result = self.call_extern(
+                            c"gc_object_get_proto",
+                            f64_ty,
+                            &mut [f64_ty.value_ref()],
+                            &mut [tagged.value_ref()],
+                        );
+
+                        return Ok(result);
+                    }
+
                     // Declare: gc_object_get(f64, i8*) -> f64  -- matches the actual Rust signature.
-                    let get_name = c"gc_object_get";
                     let f64_ty = self.module.type_f64();
                     let i8_ptr_type = self.module.type_ptr(self.module.type_i8());
-                    let mut get_params = [f64_ty.value_ref(), i8_ptr_type.value_ref()];
-                    let get_fn_ty = self.module.create_fn_types(f64_ty, &mut get_params);
-
-                    let get_fn = self
-                        .module
-                        .get_named_function(get_name)
-                        .unwrap_or_else(|| self.module.add_fn_declaration(get_fn_ty, get_name));
-
                     let key_c = CString::new(prop).unwrap();
                     let key_ptr = self.builder.global_string_ptr(key_c.as_c_str());
 
                     // Pass the TAGGED value here -- gc_object_get expects a JSValue f64.
-                    let mut args = [tagged.value_ref(), key_ptr.value_ref()];
-                    let result = self.builder.fn_call(c"", get_fn_ty, get_fn, &mut args);
+                    let result = self.call_extern(
+                        c"gc_object_get",
+                        f64_ty,
+                        &mut [f64_ty.value_ref(), i8_ptr_type.value_ref()],
+                        &mut [tagged.value_ref(), key_ptr.value_ref()],
+                    );
 
                     Ok(result)
                 }
@@ -571,48 +583,27 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
 
     fn visit_object_lit(&mut self, obj: &'ast ast::ObjectLit) -> CodegenResult<Value<'llvm>> {
         let parent_scope = self.enter_scope();
-        // 1) Ask runtime to allocate an object and return i8* (or opaque ptr)
-        // declare: runtime_alloc_object() -> i8*
-        let obj_alloc_fn = c"gc_alloc_object";
         let i8_ptr_type = self.module.type_ptr(self.module.type_i8());
-        let alloc_fn_type = self.module.create_fn_types(i8_ptr_type, &mut []);
+        let f64_ty = self.module.type_f64();
 
-        let alloc_fn = self
-            .module
-            .get_named_function(obj_alloc_fn)
-            .unwrap_or_else(|| self.module.add_fn_declaration(alloc_fn_type, obj_alloc_fn));
+        self.current_scope
+            .borrow_mut()
+            .add_symbol("__proto__".to_string(), Symbol::Proto);
 
-        let mut no_args: [*mut llvm_sys::LLVMValue; 0] = [];
-        let raw_obj_ptr = self
-            .builder
-            .fn_call(c"", alloc_fn_type, alloc_fn, &mut no_args);
+        let default_proto = self.call_extern(c"gc_global_object_proto", f64_ty, &mut [], &mut []);
 
-        // Encode pointer into the NaN-box representation now -- gc_object_set
-        // expects the tagged f64 JSValue as its `obj` argument, not the raw
-        // pointer (matching the actual Rust ABI: fn(f64, *const c_char, f64) -> f64).
-        let ptr_int = self.builder.ptr_to_int(raw_obj_ptr, self.module.type_i64());
-        let tagged_ptr = self.builder.or(
-            ptr_int,
-            self.module.type_i64().const_i64(0x7FFC_0000_0000_0000), // example object tag
+        // 1) Ask runtime to allocate an object with the given proto.
+        // declare: gc_alloc_object(f64 proto) -> f64 (already NaN-boxed --
+        // matches the actual Rust ABI, no manual re-tagging needed here).
+        let boxed = self.call_extern(
+            c"gc_alloc_object",
+            f64_ty,
+            &mut [f64_ty.value_ref()],
+            &mut [default_proto.value_ref()],
         );
-        let boxed = self.builder.bitcast(tagged_ptr, self.module.type_f64());
 
         // 2) For each property, evaluate value and store via runtime helper
         // declare: gc_object_set(f64 obj, i8* key, f64 value) -> f64
-        let set_name = c"gc_object_set";
-        let f64_ty = self.module.type_f64();
-        let mut set_params = [
-            f64_ty.value_ref(),      // obj (nan-boxed)
-            i8_ptr_type.value_ref(), // key cstr
-            f64_ty.value_ref(),      // nan-boxed value
-        ];
-        let set_fn_ty = self.module.create_fn_types(f64_ty, &mut set_params);
-
-        let set_fn = self
-            .module
-            .get_named_function(set_name)
-            .unwrap_or_else(|| self.module.add_fn_declaration(set_fn_ty, set_name));
-
         for prop in &obj.props {
             let ast::PropOrSpread::Prop(prop) = prop else {
                 return Err("object spread is not supported yet".into());
@@ -638,8 +629,16 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             let key_c = CString::new(key_string).unwrap();
             let key_ptr = self.builder.global_string_ptr(key_c.as_c_str());
 
-            let mut args = [boxed.value_ref(), key_ptr.value_ref(), value.value_ref()];
-            _ = self.builder.fn_call(c"", set_fn_ty, set_fn, &mut args);
+            self.call_extern(
+                c"gc_object_set",
+                f64_ty,
+                &mut [
+                    f64_ty.value_ref(),
+                    i8_ptr_type.value_ref(),
+                    f64_ty.value_ref(),
+                ],
+                &mut [boxed.value_ref(), key_ptr.value_ref(), value.value_ref()],
+            );
         }
 
         // Hand this object's field-scope off to whichever caller binds it to

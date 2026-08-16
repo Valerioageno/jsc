@@ -3,8 +3,11 @@ use crate::fn_value::FnValue;
 use crate::memory_buffer::MemoryBuffer;
 use crate::module::Module;
 use crate::target_machine::TargetMachine;
+use crate::type_::Type;
+use crate::value::Value;
 use jsc_ast::visit::AstVisitor;
 use llvm_sys::error::LLVMGetErrorMessage;
+use llvm_sys::prelude::{LLVMTypeRef, LLVMValueRef};
 use llvm_sys::target_machine::{LLVMCodeGenFileType, LLVMTargetMachineEmitToMemoryBuffer};
 
 use llvm_sys::transforms::pass_builder::{
@@ -79,6 +82,24 @@ impl<'llvm> CodeGen<'llvm> {
     /// Print the LLVM IR of the module as a string.
     pub fn print_module(&self) -> String {
         self.module.print()
+    }
+
+    /// Declares and calls an extern/runtime
+    /// function, returning the call result.
+    pub(super) fn call_extern(
+        &mut self,
+        name: &CStr,
+        ret_type: Type<'llvm>,
+        param_types: &mut [LLVMTypeRef],
+        args: &mut [LLVMValueRef],
+    ) -> Value<'llvm> {
+        let fn_type = self.module.create_fn_types(ret_type, param_types);
+        let function = self
+            .module
+            .get_named_function(name)
+            .unwrap_or_else(|| self.module.add_fn_declaration(fn_type, name));
+
+        self.builder.fn_call(c"", fn_type, function, args)
     }
 
     /// Compile the provided AST program into LLVM IR.
