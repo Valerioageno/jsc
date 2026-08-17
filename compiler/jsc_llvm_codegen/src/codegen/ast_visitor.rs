@@ -501,6 +501,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             ast::Expr::Call(call_expr) => self.visit_call_expr(call_expr),
             ast::Expr::Object(obj) => self.visit_object_lit(obj),
             ast::Expr::Member(member_expr) => self.visit_member_expr(member_expr),
+            ast::Expr::Assign(assign_expr) => self.visit_assign_expr(assign_expr),
             _ => {
                 todo!(
                     "visit_expr not implemented for this type of expression {:?}",
@@ -647,5 +648,90 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         self.exit_scope(parent_scope);
 
         Ok(boxed)
+    }
+
+    fn visit_assign_expr(
+        &mut self,
+        assign_expr: &'ast ast::AssignExpr,
+    ) -> CodegenResult<Value<'llvm>> {
+        if assign_expr.op != ast::AssignOp::Assign {
+            todo!(
+                "visit_assign_expr not implemented for this assignment operator {:?}",
+                assign_expr.op
+            );
+        }
+
+        let ast::AssignTarget::Simple(ast::SimpleAssignTarget::Member(member_expr)) =
+            &assign_expr.left
+        else {
+            todo!(
+                "visit_assign_expr not implemented for this assignment target {:?}",
+                assign_expr.left
+            );
+        };
+
+        let object_name = match (*member_expr.obj).clone() {
+            ast::Expr::Ident(ident) => ident.sym.to_string(),
+            _ => {
+                todo!(
+                    "visit_assign_expr not implemented for this type of expression {:?}",
+                    member_expr.obj
+                );
+            }
+        };
+
+        let property_name = match &member_expr.prop {
+            ast::MemberProp::Ident(ident) => ident.sym.to_string(),
+            _ => return Err("unsupported member property in assignment".into()),
+        };
+
+        let symbol = self.current_scope.borrow().get_symbol(object_name.clone());
+        let Some(Symbol::Variable {
+            name: object_name, ..
+        }) = symbol
+        else {
+            return Err("assignment target is not a variable".into());
+        };
+
+        let current_bb = self.builder.get_insert_block();
+        let object_alloca = current_bb
+            .find_value_by_name(&object_name)
+            .ok_or_else(|| "variable not found in current basic block".to_string())?;
+        let tagged_object = self.builder.load(self.module.type_f64(), object_alloca);
+
+        let assigned_value = self.visit_expr(&assign_expr.right)?;
+
+        let f64_ty = self.module.type_f64();
+        let i8_ptr_type = self.module.type_ptr(self.module.type_i8());
+        let key_c = CString::new(property_name.clone()).unwrap();
+        let key_ptr = self.builder.global_string_ptr(key_c.as_c_str());
+
+        self.call_extern(
+            c"gc_object_set",
+            f64_ty,
+            &mut [
+                f64_ty.value_ref(),
+                i8_ptr_type.value_ref(),
+                f64_ty.value_ref(),
+            ],
+            &mut [
+                tagged_object.value_ref(),
+                key_ptr.value_ref(),
+                assigned_value.value_ref(),
+            ],
+        );
+
+        if let Some(object_scope) = self.object_scopes.get(&object_name)
+            && object_scope
+                .borrow()
+                .get_symbol(property_name.clone())
+                .is_none()
+        {
+            object_scope
+                .borrow_mut()
+                .add_symbol(property_name, Symbol::ObjectKey { symbols: None });
+        }
+
+        Ok(assigned_value)
     }
 }
