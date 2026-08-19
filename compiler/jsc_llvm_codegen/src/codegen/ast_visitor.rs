@@ -250,6 +250,74 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         todo!("Not supported empty type");
     }
 
+    fn visit_fn_expr(
+        &mut self,
+        fn_expr: &'ast ast::FnExpr,
+        name: &str,
+    ) -> CodegenResult<Value<'llvm>> {
+        let fn_name = CString::new(name).unwrap();
+        let fn_type = self.callable_fn_type();
+        let (fn_value, fn_body) = self.module.add_fn_definition(fn_type, fn_name.as_c_str());
+
+        let wrapping_fn = self.current_function;
+        self.current_function = Some(fn_value);
+
+        let prev_bb = self.builder.get_insert_block();
+        self.builder.pos_at_end(fn_body);
+
+        let outer_scope = self.enter_scope();
+
+        let f64_ty = self.module.type_f64();
+        let argv = fn_value.get_param(1).expect("Failed to get argv param");
+
+        for (index, param) in fn_expr.function.params.iter().enumerate() {
+            let ast::Pat::Ident(binding_ident) = &param.pat else {
+                todo!("visit_fn_expr only supports simple identifier parameters for now");
+            };
+            let param_name = binding_ident.id.sym.to_string();
+
+            let slot_ptr =
+                self.builder
+                    .gep(f64_ty, argv, self.module.type_i32().const_i32(index as u64));
+            let value = self.builder.load(f64_ty, slot_ptr);
+
+            let param_name_c = CString::new(param_name.clone()).unwrap();
+            self.builder
+                .allocate_and_store(f64_ty, value, param_name_c.as_c_str());
+
+            self.current_scope.borrow_mut().add_symbol(
+                param_name.clone(),
+                Symbol::Variable {
+                    name: param_name,
+                    symbols: None,
+                },
+            );
+        }
+
+        if let Some(body) = &fn_expr.function.body {
+            self.visit_block_stmt(body);
+        }
+
+        let current_bb = self.builder.get_insert_block();
+        if !current_bb.has_terminator() {
+            // NanBoxed undefined value defined in the runtime
+            self.builder
+                .ret(f64_ty.const_f64(f64::from_bits(0x7FF8_0000_0000_0000)));
+        }
+
+        self.exit_scope(outer_scope);
+        self.current_function = wrapping_fn;
+        self.builder.pos_at_end(prev_bb);
+
+        let void_ptr_ty = self.module.type_ptr(self.module.type_i8());
+        Ok(self.call_extern(
+            c"gc_alloc_function",
+            f64_ty,
+            &mut [void_ptr_ty.value_ref()],
+            &mut [fn_value.value_ref()],
+        ))
+    }
+
     fn visit_ts_type_ann(
         &mut self,
         return_type: &'ast ast::TsTypeAnn,
@@ -512,6 +580,21 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
     }
 
     fn visit_call_expr(&mut self, call_expr: &'ast ast::CallExpr) -> CodegenResult<Value<'llvm>> {
+        if let ast::Callee::Expr(callee_expr) = &call_expr.callee
+            && let ast::Expr::Member(member) = callee_expr.as_ref()
+            && let ast::Expr::Ident(obj_ident) = member.obj.as_ref()
+        {
+            let object_name = obj_ident.sym.to_string();
+            let is_runtime_object = matches!(
+                self.current_scope.borrow().get_symbol(object_name.clone()),
+                Some(Symbol::Variable { .. })
+            );
+
+            if is_runtime_object {
+                return self.visit_indirect_call_expr(call_expr, member, &object_name);
+            }
+        }
+
         let mut args: Vec<*mut llvm_sys::LLVMValue> = call_expr
             .args
             .iter()
@@ -582,6 +665,71 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         Ok(call_result)
     }
 
+    fn visit_indirect_call_expr(
+        &mut self,
+        call_expr: &'ast ast::CallExpr,
+        member: &'ast ast::MemberExpr,
+        object_name: &str,
+    ) -> CodegenResult<Value<'llvm>> {
+        let property_name = match &member.prop {
+            ast::MemberProp::Ident(ident) => ident.sym.to_string(),
+            _ => return Err("unsupported member property in call".into()),
+        };
+
+        let current_bb = self.builder.get_insert_block();
+        let object_alloca = current_bb
+            .find_value_by_name(object_name)
+            .ok_or_else(|| "variable not found in current basic block".to_string())?;
+        let tagged_object = self.builder.load(self.module.type_f64(), object_alloca);
+
+        let f64_ty = self.module.type_f64();
+        let i8_ptr_type = self.module.type_ptr(self.module.type_i8());
+        let key_c = CString::new(property_name).unwrap();
+        let key_ptr = self.builder.global_string_ptr(key_c.as_c_str());
+
+        let callee = self.call_extern(
+            c"gc_object_get",
+            f64_ty,
+            &mut [f64_ty.value_ref(), i8_ptr_type.value_ref()],
+            &mut [tagged_object.value_ref(), key_ptr.value_ref()],
+        );
+
+        let fn_ptr = self.call_extern(
+            c"gc_object_get_fn_ptr",
+            i8_ptr_type,
+            &mut [f64_ty.value_ref()],
+            &mut [callee.value_ref()],
+        );
+
+        let argc = call_expr.args.len();
+        let argv = self.builder.array_alloca(
+            f64_ty,
+            self.module.type_i32().const_i32(argc as u64),
+            c"argv",
+        );
+
+        for (index, arg) in call_expr.args.iter().enumerate() {
+            let arg_value = self.visit_expr(arg.expr.as_ref())?;
+            let slot_ptr =
+                self.builder
+                    .gep(f64_ty, argv, self.module.type_i32().const_i32(index as u64));
+            self.builder.store(slot_ptr, arg_value);
+        }
+
+        let fn_type = self.callable_fn_type();
+        let call_result = self.builder.indirect_call(
+            c"call",
+            fn_type,
+            fn_ptr,
+            &mut [
+                self.module.type_i32().const_i32(argc as u64).value_ref(),
+                argv.value_ref(),
+            ],
+        );
+
+        Ok(call_result)
+    }
+
     fn visit_object_lit(&mut self, obj: &'ast ast::ObjectLit) -> CodegenResult<Value<'llvm>> {
         let parent_scope = self.enter_scope();
         let i8_ptr_type = self.module.type_ptr(self.module.type_i8());
@@ -620,7 +768,11 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 .borrow_mut()
                 .add_symbol(key_string.clone(), Symbol::ObjectKey { symbols: None });
 
-            let value = self.visit_expr(&kv.value)?;
+            let value = if let ast::Expr::Fn(fn_expr) = kv.value.as_ref() {
+                self.visit_fn_expr(fn_expr, &key_string)?
+            } else {
+                self.visit_expr(&kv.value)?
+            };
 
             // materialize key c-string in IR (global string helper if you have one)
             let key_c = CString::new(key_string).unwrap();
@@ -699,7 +851,12 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             .ok_or_else(|| "variable not found in current basic block".to_string())?;
         let tagged_object = self.builder.load(self.module.type_f64(), object_alloca);
 
-        let assigned_value = self.visit_expr(&assign_expr.right)?;
+        let assigned_value = if let ast::Expr::Fn(fn_expr) = assign_expr.right.as_ref() {
+            let fn_name = format!("{object_name}_{property_name}");
+            self.visit_fn_expr(fn_expr, &fn_name)?
+        } else {
+            self.visit_expr(&assign_expr.right)?
+        };
 
         let f64_ty = self.module.type_f64();
         let i8_ptr_type = self.module.type_ptr(self.module.type_i8());

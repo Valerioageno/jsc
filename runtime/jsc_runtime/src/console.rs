@@ -39,9 +39,9 @@ unsafe fn write_object<O: Output>(out: &mut O, js: JSValue) {
             return;
         }
 
-        let cap_ptr = (obj_ptr as *const u8)
-            .add(jsc_gc::gc::GC_HEADER_SIZE + jsc_gc::gc::OBJ_PROTO_SIZE)
-            as *const u32;
+        let cap_ptr = (obj_ptr as *const u8).add(
+            jsc_gc::gc::GC_HEADER_SIZE + jsc_gc::gc::OBJ_PROTO_SIZE + jsc_gc::gc::OBJ_FN_PTR_SIZE,
+        ) as *const u32;
         let len_ptr = cap_ptr.add(1);
         let len = *len_ptr as usize;
         let slots = len_ptr.add(1) as *const usize; // [key_ptr, val_bits] pairs

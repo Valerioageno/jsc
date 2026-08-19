@@ -4,12 +4,11 @@ use std::env;
 use jsc_ast::parser::{parse_internal_module, parse_module};
 use jsc_ast::swc::ast::{Module as AstModule, ModuleDecl, ModuleItem};
 
-const PRELUDE_MODULES: [(&str, &str); 3] = [
+const PRELUDE_MODULES: [(&str, &str); 2] = [
     (
         "jsc://console",
         include_str!("../std_lib/prelude/console.ts"),
     ),
-    ("jsc://gc", include_str!("../std_lib/prelude/gc.ts")),
     ("jsc://Object", include_str!("../std_lib/prelude/object.ts")),
 ];
 

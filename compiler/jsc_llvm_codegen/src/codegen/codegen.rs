@@ -84,6 +84,18 @@ impl<'llvm> CodeGen<'llvm> {
         self.module.print()
     }
 
+    /// For now all the functions that are linked to an object
+    /// are `function(...args: any[])`
+    pub(super) fn callable_fn_type(&self) -> Type<'llvm> {
+        let f64_ty = self.module.type_f64();
+        let argv_ty = self.module.type_ptr(f64_ty);
+
+        self.module.create_fn_types(
+            f64_ty,
+            &mut [self.module.type_i32().value_ref(), argv_ty.value_ref()],
+        )
+    }
+
     /// Declares and calls an extern/runtime
     /// function, returning the call result.
     pub(super) fn call_extern(

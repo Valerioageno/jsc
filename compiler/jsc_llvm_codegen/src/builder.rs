@@ -4,9 +4,9 @@ use crate::module::Module;
 use crate::type_::Type;
 use crate::value::Value;
 use llvm_sys::core::{
-    LLVMBuildAlloca, LLVMBuildCall2, LLVMBuildFAdd, LLVMBuildFSub, LLVMBuildLoad2, LLVMBuildRet,
-    LLVMBuildStore, LLVMCreateBuilderInContext, LLVMDisposeBuilder, LLVMGetInsertBlock,
-    LLVMPositionBuilderAtEnd,
+    LLVMBuildAlloca, LLVMBuildArrayAlloca, LLVMBuildCall2, LLVMBuildFAdd, LLVMBuildFSub,
+    LLVMBuildGEP2, LLVMBuildLoad2, LLVMBuildRet, LLVMBuildStore, LLVMCreateBuilderInContext,
+    LLVMDisposeBuilder, LLVMGetInsertBlock, LLVMPositionBuilderAtEnd,
 };
 
 use llvm_sys::prelude::{LLVMBuilderRef, LLVMValueRef};
@@ -65,9 +65,44 @@ impl<'llvm> Builder<'llvm> {
         Value::new(value_ref)
     }
 
+    /// Compute the address of the element at `index` within the array pointed to by `ptr`.
+    pub fn gep(
+        &self,
+        elem_ty: Type<'llvm>,
+        ptr: Value<'llvm>,
+        index: Value<'llvm>,
+    ) -> Value<'llvm> {
+        let value = unsafe {
+            LLVMBuildGEP2(
+                self.builder,
+                elem_ty.value_ref(),
+                ptr.value_ref(),
+                [index.value_ref()].as_mut_ptr(),
+                1,
+                c"gep".as_ptr(),
+            )
+        };
+        Value::new(value)
+    }
+
     fn alloca(&self, ty: Type, name: &CStr) -> Value<'llvm> {
         let value = unsafe { LLVMBuildAlloca(self.builder, ty.value_ref(), name.as_ptr()) };
         Value::new(value)
+    }
+
+    /// Allocate an array of `len` elements of type `ty` on the stack, returning
+    /// a pointer to the first element.
+    pub fn array_alloca(&self, ty: Type<'llvm>, len: Value<'llvm>, name: &CStr) -> Value<'llvm> {
+        let value = unsafe {
+            LLVMBuildArrayAlloca(self.builder, ty.value_ref(), len.value_ref(), name.as_ptr())
+        };
+        Value::new(value)
+    }
+
+    /// Store `value` at the address pointed to by `ptr`.
+    pub fn store(&self, ptr: Value<'llvm>, value: Value<'llvm>) -> Value<'llvm> {
+        let value_ref = unsafe { LLVMBuildStore(self.builder, value.value_ref(), ptr.value_ref()) };
+        Value::new(value_ref)
     }
 
     /// Emit a [fadd](https://llvm.org/docs/LangRef.html#fadd-instruction) instruction.
@@ -116,6 +151,28 @@ impl<'llvm> Builder<'llvm> {
                 self.value_ref(),
                 fn_type.value_ref(),
                 fn_value.value_ref(),
+                args.as_mut_ptr(),
+                args.len() as u32,
+                name.as_ptr(),
+            ))
+        }
+    }
+
+    /// Call through a computed function pointer (e.g. a callee resolved at runtime),
+    /// rather than a statically named `FnValue`. `fn_type` must match the callee's
+    /// actual signature -- for a runtime-resolved callee that is `callable_fn_type`.
+    pub fn indirect_call(
+        &self,
+        name: &CStr,
+        fn_type: Type<'llvm>,
+        callee: Value<'llvm>,
+        args: &mut [LLVMValueRef],
+    ) -> Value<'llvm> {
+        unsafe {
+            Value::new(LLVMBuildCall2(
+                self.value_ref(),
+                fn_type.value_ref(),
+                callee.value_ref(),
                 args.as_mut_ptr(),
                 args.len() as u32,
                 name.as_ptr(),

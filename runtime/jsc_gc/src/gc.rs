@@ -8,13 +8,17 @@ use jsc_allocator::free_list::FreeList;
 pub const GC_HEADER_SIZE: usize = 8;
 
 pub const OBJ_PROTO_SIZE: usize = core::mem::size_of::<JSValue>();
+pub const OBJ_FN_PTR_SIZE: usize = core::mem::size_of::<usize>();
 const OBJ_META_SIZE: usize = 8;
 const OBJ_INITIAL_CAPACITY: u32 = 8;
 
+const FLAG_CALLABLE: u8 = 0b0000_0001;
+
 static mut ALLOCATOR: MaybeUninit<FreeList> = MaybeUninit::uninit();
 
-// Root object referenced as __proto__ in other created objects
+// Root objects
 static mut GLOBAL_OBJECT_PROTO: MaybeUninit<f64> = MaybeUninit::uninit();
+static mut GLOBAL_FUNCTION_PROTO: MaybeUninit<f64> = MaybeUninit::uninit();
 
 #[unsafe(no_mangle)]
 pub extern "C" fn gc_init() {
@@ -24,6 +28,8 @@ pub extern "C" fn gc_init() {
         ));
         addr_of_mut!(GLOBAL_OBJECT_PROTO)
             .write(MaybeUninit::new(gc_alloc_object(f64::from_bits(TAG_NULL))));
+        addr_of_mut!(GLOBAL_FUNCTION_PROTO)
+            .write(MaybeUninit::new(gc_alloc_object(gc_global_object_proto())));
     }
 }
 
@@ -36,6 +42,13 @@ pub fn get_allocator() -> *mut FreeList {
 #[unsafe(no_mangle)]
 pub extern "C" fn gc_global_object_proto() -> f64 {
     unsafe { (*addr_of_mut!(GLOBAL_OBJECT_PROTO)).assume_init() }
+}
+
+/// Boxed `f64` JSValue for the shared proto used by every callable object,
+/// analogous to `Function.prototype`.
+#[unsafe(no_mangle)]
+pub extern "C" fn gc_global_function_proto() -> f64 {
+    unsafe { (*addr_of_mut!(GLOBAL_FUNCTION_PROTO)).assume_init() }
 }
 
 #[unsafe(no_mangle)]
@@ -51,9 +64,19 @@ pub extern "C" fn gc_alloc(boxed_value: f64) -> f64 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn gc_alloc_object(proto: f64) -> f64 {
+    alloc_object(proto, core::ptr::null_mut())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn gc_alloc_function(fn_ptr: *mut ffi::c_void) -> f64 {
+    alloc_object(gc_global_function_proto(), fn_ptr)
+}
+
+fn alloc_object(proto: f64, fn_ptr: *mut ffi::c_void) -> f64 {
     unsafe {
         let slots_bytes = OBJ_INITIAL_CAPACITY as usize * 2 * core::mem::size_of::<u64>();
-        let total = GC_HEADER_SIZE + OBJ_PROTO_SIZE + OBJ_META_SIZE + slots_bytes;
+        let total =
+            GC_HEADER_SIZE + OBJ_PROTO_SIZE + OBJ_FN_PTR_SIZE + OBJ_META_SIZE + slots_bytes;
         let allocator = get_allocator();
 
         if allocator.is_null() {
@@ -61,20 +84,57 @@ pub extern "C" fn gc_alloc_object(proto: f64) -> f64 {
         }
 
         let raw = (*allocator).alloc(total).expect("GC - Failed to allocate");
-        if !raw.is_null() {
-            raw.write_bytes(0, GC_HEADER_SIZE);
-        }
         if raw.is_null() {
             return f64::from_bits(TAG_UNDEFINED);
         }
 
-        raw.add(GC_HEADER_SIZE)
-            .write_bytes(0, OBJ_PROTO_SIZE + OBJ_META_SIZE + slots_bytes);
+        raw.write_bytes(0, GC_HEADER_SIZE);
+        raw.add(GC_HEADER_SIZE).write_bytes(
+            0,
+            OBJ_PROTO_SIZE + OBJ_FN_PTR_SIZE + OBJ_META_SIZE + slots_bytes,
+        );
+
         (raw.add(GC_HEADER_SIZE) as *mut u64).write(proto.to_bits());
-        let cap_ptr = raw.add(GC_HEADER_SIZE + OBJ_PROTO_SIZE) as *mut u32;
+
+        let fn_ptr_slot = raw.add(GC_HEADER_SIZE + OBJ_PROTO_SIZE) as *mut usize;
+        fn_ptr_slot.write(fn_ptr as usize);
+
+        if !fn_ptr.is_null() {
+            *raw |= FLAG_CALLABLE;
+        }
+
+        let cap_ptr = raw.add(GC_HEADER_SIZE + OBJ_PROTO_SIZE + OBJ_FN_PTR_SIZE) as *mut u32;
         cap_ptr.write(OBJ_INITIAL_CAPACITY);
 
         f64::from_bits(JSValue::from(raw as *mut ffi::c_void).value())
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn gc_object_is_callable(obj_boxed: f64) -> bool {
+    unsafe {
+        let obj = JSValue::from(obj_boxed);
+
+        if !obj.is_ptr() {
+            return false;
+        }
+
+        *(obj.as_ptr() as *const u8) & FLAG_CALLABLE != 0
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn gc_object_get_fn_ptr(obj_boxed: f64) -> *mut ffi::c_void {
+    unsafe {
+        let obj = JSValue::from(obj_boxed);
+
+        if !obj.is_ptr() {
+            return core::ptr::null_mut();
+        }
+
+        let fn_ptr_slot =
+            (obj.as_ptr() as *mut u8).add(GC_HEADER_SIZE + OBJ_PROTO_SIZE) as *mut usize;
+        (*fn_ptr_slot) as *mut ffi::c_void
     }
 }
 
@@ -115,7 +175,8 @@ pub extern "C" fn gc_object_set(
 
         // Metadata (capacity, len) sits after the GC header and proto field,
         // not at offset 0.
-        let cap_ptr = (obj_ptr as *mut u8).add(GC_HEADER_SIZE + OBJ_PROTO_SIZE) as *mut u32;
+        let cap_ptr = (obj_ptr as *mut u8).add(GC_HEADER_SIZE + OBJ_PROTO_SIZE + OBJ_FN_PTR_SIZE)
+            as *mut u32;
         let len_ptr = cap_ptr.add(1);
         let capacity = *cap_ptr as usize;
         let len = *len_ptr as usize;
@@ -167,7 +228,8 @@ pub extern "C" fn gc_object_get(obj_boxed: f64, key: *const core::ffi::c_char) -
 
             let obj_ptr = current.as_ptr();
 
-            let cap_ptr = (obj_ptr as *mut u8).add(GC_HEADER_SIZE + OBJ_PROTO_SIZE) as *mut u32;
+            let cap_ptr = (obj_ptr as *mut u8).add(GC_HEADER_SIZE + OBJ_PROTO_SIZE + OBJ_FN_PTR_SIZE)
+                as *mut u32;
             let len_ptr = cap_ptr.add(1);
             let len = *len_ptr as usize;
 
