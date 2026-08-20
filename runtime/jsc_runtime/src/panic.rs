@@ -1,9 +1,12 @@
 use crate::process;
 use core::panic::PanicInfo;
+use jsc_gc::js_value::JSValue;
 
 #[panic_handler]
 pub fn panic(_info: &PanicInfo) -> ! {
-    process::exit(1)
+    let value = JSValue::from(1.0);
+
+    process::terminate(value.as_number())
 }
 
 #[unsafe(no_mangle)]
