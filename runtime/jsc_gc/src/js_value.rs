@@ -54,6 +54,27 @@ impl JSValue {
             core::ptr::null_mut()
         }
     }
+
+    /// ECMA-262 Strict Equality Comparison (`===`).
+    pub fn strict_equals(&self, other: &JSValue) -> bool {
+        if self.is_number() && other.is_number() {
+            return self.as_number() == other.as_number();
+        }
+        if self.is_undefined() && other.is_undefined() {
+            return true;
+        }
+        if self.is_null() && other.is_null() {
+            return true;
+        }
+        if self.is_boolean() && other.is_boolean() {
+            return self.as_boolean() == other.as_boolean();
+        }
+        if self.is_ptr() && other.is_ptr() {
+            return self.as_ptr() == other.as_ptr();
+        }
+
+        false
+    }
 }
 
 impl From<f64> for JSValue {

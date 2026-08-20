@@ -2,7 +2,7 @@ use core::ffi;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 
-use super::js_value::{JSValue, TAG_NULL, TAG_UNDEFINED};
+use super::js_value::{JSValue, TAG_FALSE, TAG_NULL, TAG_TRUE, TAG_UNDEFINED};
 use jsc_allocator::free_list::FreeList;
 
 pub const GC_HEADER_SIZE: usize = 8;
@@ -75,8 +75,7 @@ pub extern "C" fn gc_alloc_function(fn_ptr: *mut ffi::c_void) -> f64 {
 fn alloc_object(proto: f64, fn_ptr: *mut ffi::c_void) -> f64 {
     unsafe {
         let slots_bytes = OBJ_INITIAL_CAPACITY as usize * 2 * core::mem::size_of::<u64>();
-        let total =
-            GC_HEADER_SIZE + OBJ_PROTO_SIZE + OBJ_FN_PTR_SIZE + OBJ_META_SIZE + slots_bytes;
+        let total = GC_HEADER_SIZE + OBJ_PROTO_SIZE + OBJ_FN_PTR_SIZE + OBJ_META_SIZE + slots_bytes;
         let allocator = get_allocator();
 
         if allocator.is_null() {
@@ -175,8 +174,8 @@ pub extern "C" fn gc_object_set(
 
         // Metadata (capacity, len) sits after the GC header and proto field,
         // not at offset 0.
-        let cap_ptr = (obj_ptr as *mut u8).add(GC_HEADER_SIZE + OBJ_PROTO_SIZE + OBJ_FN_PTR_SIZE)
-            as *mut u32;
+        let cap_ptr =
+            (obj_ptr as *mut u8).add(GC_HEADER_SIZE + OBJ_PROTO_SIZE + OBJ_FN_PTR_SIZE) as *mut u32;
         let len_ptr = cap_ptr.add(1);
         let capacity = *cap_ptr as usize;
         let len = *len_ptr as usize;
@@ -228,7 +227,8 @@ pub extern "C" fn gc_object_get(obj_boxed: f64, key: *const core::ffi::c_char) -
 
             let obj_ptr = current.as_ptr();
 
-            let cap_ptr = (obj_ptr as *mut u8).add(GC_HEADER_SIZE + OBJ_PROTO_SIZE + OBJ_FN_PTR_SIZE)
+            let cap_ptr = (obj_ptr as *mut u8)
+                .add(GC_HEADER_SIZE + OBJ_PROTO_SIZE + OBJ_FN_PTR_SIZE)
                 as *mut u32;
             let len_ptr = cap_ptr.add(1);
             let len = *len_ptr as usize;
@@ -257,6 +257,30 @@ pub extern "C" fn gc_object_get(obj_boxed: f64, key: *const core::ffi::c_char) -
             current = JSValue::from(f64::from_bits(proto_bits));
         }
     }
+}
+
+// We should move these checks on LLVM IR side, to enable optimizations
+#[unsafe(no_mangle)]
+pub extern "C" fn gc_strict_equals(a: f64, b: f64) -> f64 {
+    let bool_tag = if JSValue::from(a).strict_equals(&JSValue::from(b)) {
+        TAG_TRUE
+    } else {
+        TAG_FALSE
+    };
+
+    f64::from_bits(bool_tag)
+}
+
+// We should move these checks on LLVM IR side, to enable optimizations
+#[unsafe(no_mangle)]
+pub extern "C" fn gc_strict_not_equals(a: f64, b: f64) -> f64 {
+    let bool_tag = if JSValue::from(a).strict_equals(&JSValue::from(b)) {
+        TAG_FALSE
+    } else {
+        TAG_TRUE
+    };
+
+    f64::from_bits(bool_tag)
 }
 
 #[unsafe(no_mangle)]

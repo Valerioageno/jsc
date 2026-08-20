@@ -494,6 +494,26 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                         let value = self.builder.fsub(left, right);
                         Ok(value)
                     }
+                    ast::BinaryOp::EqEqEq => {
+                        let f64_ty = self.module.type_f64();
+                        let result = self.call_extern(
+                            c"gc_strict_equals",
+                            f64_ty,
+                            &mut [f64_ty.value_ref(), f64_ty.value_ref()],
+                            &mut [left.value_ref(), right.value_ref()],
+                        );
+                        Ok(result)
+                    }
+                    ast::BinaryOp::NotEqEq => {
+                        let f64_ty = self.module.type_f64();
+                        let result = self.call_extern(
+                            c"gc_strict_not_equals",
+                            f64_ty,
+                            &mut [f64_ty.value_ref(), f64_ty.value_ref()],
+                            &mut [left.value_ref(), right.value_ref()],
+                        );
+                        Ok(result)
+                    }
                     _ => {
                         todo!(
                             "visit_expr not implemented for this binary operation {:?}",
