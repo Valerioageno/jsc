@@ -283,6 +283,18 @@ pub extern "C" fn gc_strict_not_equals(a: f64, b: f64) -> f64 {
     f64::from_bits(bool_tag)
 }
 
+// We should move these checks on LLVM IR side, to enable optimizations
+#[unsafe(no_mangle)]
+pub extern "C" fn gc_logical_not(value: f64) -> f64 {
+    let bool_tag = if JSValue::from(value).to_boolean() {
+        TAG_FALSE
+    } else {
+        TAG_TRUE
+    };
+
+    f64::from_bits(bool_tag)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn gc_read(boxed_ptr: f64) -> f64 {
     let js = JSValue::from(boxed_ptr);

@@ -75,6 +75,24 @@ impl JSValue {
 
         false
     }
+
+    /// ECMA-262 `ToBoolean` abstract operation.
+    /// String/BigInt cases are not covered yet since those types aren't implemented.
+    pub fn to_boolean(&self) -> bool {
+        if self.is_undefined() || self.is_null() {
+            return false;
+        }
+        if self.is_boolean() {
+            return self.as_boolean();
+        }
+        if self.is_number() {
+            let value = self.as_number();
+            return value != 0.0 && !value.is_nan();
+        }
+
+        // Objects (and anything else, e.g. functions) are always truthy.
+        true
+    }
 }
 
 impl From<f64> for JSValue {

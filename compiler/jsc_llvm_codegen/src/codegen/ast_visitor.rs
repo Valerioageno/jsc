@@ -564,6 +564,17 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                         todo!("Unary plus on non-literal")
                     }
                 }
+                ast::UnaryOp::Bang => {
+                    let arg = self.visit_expr(&unary_expr.arg)?;
+                    let f64_ty = self.module.type_f64();
+                    let result = self.call_extern(
+                        c"gc_logical_not",
+                        f64_ty,
+                        &mut [f64_ty.value_ref()],
+                        &mut [arg.value_ref()],
+                    );
+                    Ok(result)
+                }
                 _ => todo!("Unary operator not implemented yet"),
             },
             ast::Expr::Ident(ident) => {
