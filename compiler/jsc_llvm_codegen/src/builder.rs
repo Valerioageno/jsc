@@ -4,9 +4,9 @@ use crate::module::Module;
 use crate::type_::Type;
 use crate::value::Value;
 use llvm_sys::core::{
-    LLVMBuildAlloca, LLVMBuildArrayAlloca, LLVMBuildCall2, LLVMBuildFAdd, LLVMBuildFSub,
-    LLVMBuildGEP2, LLVMBuildLoad2, LLVMBuildRet, LLVMBuildStore, LLVMCreateBuilderInContext,
-    LLVMDisposeBuilder, LLVMGetInsertBlock, LLVMPositionBuilderAtEnd,
+    LLVMBuildAlloca, LLVMBuildArrayAlloca, LLVMBuildCall2, LLVMBuildFAdd, LLVMBuildFDiv,
+    LLVMBuildFSub, LLVMBuildGEP2, LLVMBuildLoad2, LLVMBuildRet, LLVMBuildStore,
+    LLVMCreateBuilderInContext, LLVMDisposeBuilder, LLVMGetInsertBlock, LLVMPositionBuilderAtEnd,
 };
 
 use llvm_sys::prelude::{LLVMBuilderRef, LLVMValueRef};
@@ -125,7 +125,20 @@ impl<'llvm> Builder<'llvm> {
                 self.builder,
                 lhs.value_ref(),
                 rhs.value_ref(),
-                c"fadd".as_ptr(),
+                c"fsub".as_ptr(),
+            )
+        };
+        Value::new(value)
+    }
+
+    /// Emit a [fdiv](https://llvm.org/docs/LangRef.html#fdiv-instruction) instruction.
+    pub fn fdiv(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {
+        let value = unsafe {
+            LLVMBuildFDiv(
+                self.builder,
+                lhs.value_ref(),
+                rhs.value_ref(),
+                c"fdiv".as_ptr(),
             )
         };
         Value::new(value)

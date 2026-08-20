@@ -494,6 +494,10 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                         let value = self.builder.fsub(left, right);
                         Ok(value)
                     }
+                    ast::BinaryOp::Div => {
+                        let value = self.builder.fdiv(left, right);
+                        Ok(value)
+                    }
                     ast::BinaryOp::EqEqEq => {
                         let f64_ty = self.module.type_f64();
                         let result = self.call_extern(
