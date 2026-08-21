@@ -36,7 +36,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             ],
         );
         let (main_fn, main_block) = self.module.add_fn_definition(fn_type, c"main");
-        self.current_function = Some(main_fn);
+        self.main_function = Some(main_fn);
         self.builder.pos_at_end(main_block);
 
         self.call_extern(c"gc_init", self.module.type_void(), &mut [], &mut []);
@@ -131,7 +131,12 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             self.visit_expr(arg.as_ref())
                 .expect("Failed to visit_expr in visit_return_stmt")
         } else {
-            self.module.type_void().const_void()
+            // A bare `return;` yields JS `undefined`, which must be encoded as the
+            // NaN-boxed f64 undefined value (not an LLVM `void`), since every JS
+            // function returns `double` in our calling convention.
+            self.module
+                .type_f64()
+                .const_f64(f64::from_bits(0x7FF8_0000_0000_0000))
         };
 
         self.builder.ret(ret_val);
@@ -144,9 +149,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
 
         let condition = self.condition_to(test_value);
 
-        let current_fn = self
-            .current_function
-            .expect("visit_if_stmt called outside of a function");
+        let current_fn = self.enclosing_llvm_function();
 
         let then_bb = self.module.append_basic_block(current_fn, c"if.then");
         let merge_bb = self.module.append_basic_block(current_fn, c"if.merge");
@@ -208,11 +211,23 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             self.object_scopes.insert(name.clone(), object_scope);
         }
 
-        self.builder.allocate_and_store(
-            self.module.type_f64(),
-            value,
-            CString::new(name).unwrap().as_c_str(),
-        );
+        let f64_ty = self.module.type_f64();
+        let name_c = CString::new(name).unwrap();
+
+        if self.is_top_level() {
+            // Top-level `var` declarations live in the module's global scope, so
+            // any nested function can read them. The initializer must be a
+            // constant, so the global starts out zeroed and the (possibly
+            // runtime-computed, e.g. an object literal) `value` is stored into
+            // it right here, same as this script statement would run once.
+            let global = self.module.add_global(f64_ty, name_c.as_c_str());
+            self.module
+                .set_global_initializer(global, &f64_ty.const_f64(0.0));
+            self.builder.store(global, value);
+        } else {
+            self.builder
+                .allocate_and_store(f64_ty, value, name_c.as_c_str());
+        }
     }
 
     fn visit_decl(&mut self, decl: &'ast ast::Decl) {
@@ -468,12 +483,9 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                         _ => return Err("unsupported member property".into()),
                     };
 
-                    let current_fn = self
-                        .current_function
-                        .expect("visit_member_expr called outside of a function");
-                    let alloca = current_fn
-                        .find_value_by_name(&name)
-                        .ok_or_else(|| "variable not found in current function".to_string())?;
+                    let alloca = self
+                        .resolve_variable(&name)
+                        .ok_or_else(|| "variable not found".to_string())?;
                     let tagged = self.builder.load(self.module.type_f64(), alloca);
 
                     if prop == "__proto__" {
@@ -533,9 +545,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                     let left_bb = self.builder.get_insert_block();
                     let condition = self.condition_to(left);
 
-                    let current_fn = self
-                        .current_function
-                        .expect("logical expression evaluated outside of a function");
+                    let current_fn = self.enclosing_llvm_function();
                     let rhs_bb = self.module.append_basic_block(current_fn, c"logical.rhs");
                     let merge_bb = self.module.append_basic_block(current_fn, c"logical.merge");
 
@@ -661,12 +671,9 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 if let Some(symbol) = current_scope.get_symbol(ident.sym.to_string()) {
                     match symbol {
                         Symbol::Variable { .. } => {
-                            let current_fn = self
-                                .current_function
-                                .expect("visit_expr(Ident) called outside of a function");
-                            let alloca = current_fn
-                                .find_value_by_name(ident.sym.as_str())
-                                .expect("variable not found in current function");
+                            let alloca = self
+                                .resolve_variable(ident.sym.as_str())
+                                .expect("variable not found");
                             Ok(self.builder.load(self.module.type_f64(), alloca))
                         }
                         _ => {
@@ -792,12 +799,9 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             _ => return Err("unsupported member property in call".into()),
         };
 
-        let current_fn = self
-            .current_function
-            .expect("visit_indirect_call_expr called outside of a function");
-        let object_alloca = current_fn
-            .find_value_by_name(object_name)
-            .ok_or_else(|| "variable not found in current function".to_string())?;
+        let object_alloca = self
+            .resolve_variable(object_name)
+            .ok_or_else(|| "variable not found".to_string())?;
         let tagged_object = self.builder.load(self.module.type_f64(), object_alloca);
 
         let f64_ty = self.module.type_f64();
@@ -963,12 +967,9 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             return Err("assignment target is not a variable".into());
         };
 
-        let current_fn = self
-            .current_function
-            .expect("visit_assign_expr called outside of a function");
-        let object_alloca = current_fn
-            .find_value_by_name(&object_name)
-            .ok_or_else(|| "variable not found in current function".to_string())?;
+        let object_alloca = self
+            .resolve_variable(&object_name)
+            .ok_or_else(|| "variable not found".to_string())?;
         let tagged_object = self.builder.load(self.module.type_f64(), object_alloca);
 
         let assigned_value = if let ast::Expr::Fn(fn_expr) = assign_expr.right.as_ref() {

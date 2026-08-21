@@ -28,7 +28,16 @@ pub struct CodeGen<'llvm> {
     /// Used for keeping track of symbols in the top scope.
     pub(super) symbol_table: SymbolTableRef,
     pub(super) current_scope: SymbolTableRef,
+    /// The nearest enclosing user-defined JS function, if any. `None` while
+    /// generating code for the top-level script -- the script's own implicit
+    /// LLVM `main` wrapper is intentionally *not* considered a JS function
+    /// here, since the top-level scope behaves as the module's global scope
+    /// (see `main_function`).
     pub(super) current_function: Option<FnValue<'llvm>>,
+    /// The implicit top-level `main` function generated for the whole script.
+    /// Used as the block-creation anchor for control flow (`if`, `&&`/`||`)
+    /// generated at the top level, where `current_function` is `None`.
+    pub(super) main_function: Option<FnValue<'llvm>>,
     /// Tracks the field-scope of an object literal, keyed by the name of the
     /// variable it gets bound to (stable across store/load, unlike a `Value`
     /// reconstructed from a reloaded, NaN-boxed pointer).
@@ -51,6 +60,7 @@ impl<'llvm> CodeGen<'llvm> {
             symbol_table: symbol_table.clone(),
             current_scope: symbol_table.clone(),
             current_function: None,
+            main_function: None,
             object_scopes: HashMap::new(),
             last_object_scope: None,
         }
@@ -127,6 +137,36 @@ impl<'llvm> CodeGen<'llvm> {
         let is_truthy_number = self.builder.fcmp_one(value, f64_ty.const_f64(0.0));
 
         self.builder.or(is_true_bool, is_truthy_number)
+    }
+
+    /// Whether code is currently being generated for the top-level script scope
+    /// (the module's global scope), as opposed to inside a nested JS function body.
+    pub(super) fn is_top_level(&self) -> bool {
+        self.current_function.is_none()
+    }
+
+    /// The LLVM function new basic blocks should be attached to: the nearest
+    /// enclosing JS function, or the implicit top-level `main` wrapper when
+    /// generating code at the top level.
+    pub(super) fn enclosing_llvm_function(&self) -> FnValue<'llvm> {
+        self.current_function
+            .or(self.main_function)
+            .expect("enclosing_llvm_function called before visit_program set up main")
+    }
+
+    /// Resolve a variable's storage pointer by name: first as a local of the
+    /// nearest enclosing JS function (if any), then as a module-level global --
+    /// since top-level `var` declarations are module globals, this is what lets
+    /// a nested function read a free variable declared at the top level.
+    pub(super) fn resolve_variable(&self, name: &str) -> Option<Value<'llvm>> {
+        if let Some(current_fn) = self.current_function
+            && let Some(value) = current_fn.find_value_by_name(name)
+        {
+            return Some(value);
+        }
+
+        let name_c = CString::new(name).ok()?;
+        self.module.get_named_global(name_c.as_c_str())
     }
 
     /// Compile the provided AST program into LLVM IR.

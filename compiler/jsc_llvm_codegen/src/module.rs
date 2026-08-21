@@ -8,7 +8,7 @@ use llvm_sys::core::{
     LLVMAddAttributeAtIndex, LLVMAddFunction, LLVMAddGlobal, LLVMAppendBasicBlockInContext,
     LLVMContextCreate, LLVMContextDispose, LLVMCreateStringAttribute, LLVMDisposeModule,
     LLVMDoubleTypeInContext, LLVMDumpModule, LLVMFunctionType, LLVMGetNamedFunction,
-    LLVMInt8TypeInContext, LLVMInt32TypeInContext, LLVMInt64TypeInContext,
+    LLVMGetNamedGlobal, LLVMInt8TypeInContext, LLVMInt32TypeInContext, LLVMInt64TypeInContext,
     LLVMModuleCreateWithNameInContext, LLVMPointerType, LLVMPrintModuleToString, LLVMSetDataLayout,
     LLVMSetGC, LLVMSetInitializer, LLVMSetTarget, LLVMStructCreateNamed, LLVMVoidTypeInContext,
 };
@@ -67,6 +67,17 @@ impl<'llvm> Module {
                 value_type.value_ref(),
                 name.as_ptr(),
             ))
+        }
+    }
+
+    /// Get a global variable by its name from the module.
+    pub fn get_named_global(&'llvm self, name: &CStr) -> Option<Value<'llvm>> {
+        let value_ref = unsafe { LLVMGetNamedGlobal(self.module, name.as_ptr()) };
+
+        if value_ref.is_null() {
+            None
+        } else {
+            Some(Value::new(value_ref))
         }
     }
 
