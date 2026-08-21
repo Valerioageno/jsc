@@ -11,6 +11,9 @@ use jsc_ast::swc::ast;
 
 type CodegenResult<T> = Result<T, String>;
 
+/// NaN-boxed tag bits for `true`, matching `TAG_TRUE` in `runtime/jsc_gc/src/js_value.rs`.
+pub(super) const JS_TRUE_BITS: u64 = 0x7FFA_0000_0000_0000;
+
 impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Type<'llvm>>>
     for CodeGen<'llvm>
 {
@@ -32,14 +35,13 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 i8_ptr_ptr_ty.value_ref(),
             ],
         );
-        let main_block = self.module.add_fn_definition(fn_type, c"main").1;
+        let (main_fn, main_block) = self.module.add_fn_definition(fn_type, c"main");
+        self.current_function = Some(main_fn);
         self.builder.pos_at_end(main_block);
 
         self.call_extern(c"gc_init", self.module.type_void(), &mut [], &mut []);
 
         self.visit_modules(&program.modules);
-
-        self.builder.pos_at_end(main_block);
 
         self.module.declare_safepoint_poll();
 
@@ -112,6 +114,9 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             ast::Stmt::Return(ret_stmt) => {
                 self.visit_return_stmt(ret_stmt);
             }
+            ast::Stmt::If(if_stmt) => {
+                self.visit_if_stmt(if_stmt);
+            }
             _ => {
                 todo!(
                     "visit_stmt not implemented for this type of statement {:?}",
@@ -130,6 +135,44 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         };
 
         self.builder.ret(ret_val);
+    }
+
+    fn visit_if_stmt(&mut self, stmt: &'ast ast::IfStmt) {
+        let test_value = self
+            .visit_expr(&stmt.test)
+            .expect("Failed to visit_expr in visit_if_stmt");
+
+        let condition = self.condition_to(test_value);
+
+        let current_fn = self
+            .current_function
+            .expect("visit_if_stmt called outside of a function");
+
+        let then_bb = self.module.append_basic_block(current_fn, c"if.then");
+        let merge_bb = self.module.append_basic_block(current_fn, c"if.merge");
+        let else_bb = if stmt.alt.is_some() {
+            self.module.append_basic_block(current_fn, c"if.else")
+        } else {
+            merge_bb
+        };
+
+        self.builder.cond_br(condition, then_bb, else_bb);
+
+        self.builder.pos_at_end(then_bb);
+        self.visit_stmt(&stmt.cons);
+        if !self.builder.get_insert_block().has_terminator() {
+            self.builder.br(merge_bb);
+        }
+
+        if let Some(alt) = &stmt.alt {
+            self.builder.pos_at_end(else_bb);
+            self.visit_stmt(alt);
+            if !self.builder.get_insert_block().has_terminator() {
+                self.builder.br(merge_bb);
+            }
+        }
+
+        self.builder.pos_at_end(merge_bb);
     }
 
     fn visit_block_stmt(&mut self, block: &'ast ast::BlockStmt) {
@@ -425,10 +468,12 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                         _ => return Err("unsupported member property".into()),
                     };
 
-                    let current_bb = self.builder.get_insert_block();
-                    let alloca = current_bb
+                    let current_fn = self
+                        .current_function
+                        .expect("visit_member_expr called outside of a function");
+                    let alloca = current_fn
                         .find_value_by_name(&name)
-                        .ok_or_else(|| "variable not found in current basic block".to_string())?;
+                        .ok_or_else(|| "variable not found in current function".to_string())?;
                     let tagged = self.builder.load(self.module.type_f64(), alloca);
 
                     if prop == "__proto__" {
@@ -482,50 +527,84 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
 
     fn visit_expr(&mut self, expr: &'ast ast::Expr) -> CodegenResult<Value<'llvm>> {
         match expr {
-            ast::Expr::Bin(expr) => {
-                let left = self.visit_expr(&expr.left)?;
-                let right = self.visit_expr(&expr.right)?;
-                match expr.op {
-                    ast::BinaryOp::Add => {
-                        let value = self.builder.fadd(left, right);
-                        Ok(value)
+            ast::Expr::Bin(expr) => match expr.op {
+                ast::BinaryOp::LogicalAnd | ast::BinaryOp::LogicalOr => {
+                    let left = self.visit_expr(&expr.left)?;
+                    let left_bb = self.builder.get_insert_block();
+                    let condition = self.condition_to(left);
+
+                    let current_fn = self
+                        .current_function
+                        .expect("logical expression evaluated outside of a function");
+                    let rhs_bb = self.module.append_basic_block(current_fn, c"logical.rhs");
+                    let merge_bb = self.module.append_basic_block(current_fn, c"logical.merge");
+
+                    match expr.op {
+                        ast::BinaryOp::LogicalAnd => {
+                            self.builder.cond_br(condition, rhs_bb, merge_bb);
+                        }
+                        ast::BinaryOp::LogicalOr => {
+                            self.builder.cond_br(condition, merge_bb, rhs_bb);
+                        }
+                        _ => unreachable!(),
                     }
-                    ast::BinaryOp::Sub => {
-                        let value = self.builder.fsub(left, right);
-                        Ok(value)
-                    }
-                    ast::BinaryOp::Div => {
-                        let value = self.builder.fdiv(left, right);
-                        Ok(value)
-                    }
-                    ast::BinaryOp::EqEqEq => {
-                        let f64_ty = self.module.type_f64();
-                        let result = self.call_extern(
-                            c"gc_strict_equals",
-                            f64_ty,
-                            &mut [f64_ty.value_ref(), f64_ty.value_ref()],
-                            &mut [left.value_ref(), right.value_ref()],
-                        );
-                        Ok(result)
-                    }
-                    ast::BinaryOp::NotEqEq => {
-                        let f64_ty = self.module.type_f64();
-                        let result = self.call_extern(
-                            c"gc_strict_not_equals",
-                            f64_ty,
-                            &mut [f64_ty.value_ref(), f64_ty.value_ref()],
-                            &mut [left.value_ref(), right.value_ref()],
-                        );
-                        Ok(result)
-                    }
-                    _ => {
-                        todo!(
-                            "visit_expr not implemented for this binary operation {:?}",
-                            expr.op
-                        );
+
+                    self.builder.pos_at_end(rhs_bb);
+                    let right = self.visit_expr(&expr.right)?;
+                    let right_bb = self.builder.get_insert_block();
+                    self.builder.br(merge_bb);
+
+                    self.builder.pos_at_end(merge_bb);
+                    Ok(self.builder.phi(
+                        self.module.type_f64(),
+                        &[(left, left_bb), (right, right_bb)],
+                    ))
+                }
+                _ => {
+                    let left = self.visit_expr(&expr.left)?;
+                    let right = self.visit_expr(&expr.right)?;
+                    match expr.op {
+                        ast::BinaryOp::Add => {
+                            let value = self.builder.fadd(left, right);
+                            Ok(value)
+                        }
+                        ast::BinaryOp::Sub => {
+                            let value = self.builder.fsub(left, right);
+                            Ok(value)
+                        }
+                        ast::BinaryOp::Div => {
+                            let value = self.builder.fdiv(left, right);
+                            Ok(value)
+                        }
+                        ast::BinaryOp::EqEqEq => {
+                            let f64_ty = self.module.type_f64();
+                            let result = self.call_extern(
+                                c"gc_strict_equals",
+                                f64_ty,
+                                &mut [f64_ty.value_ref(), f64_ty.value_ref()],
+                                &mut [left.value_ref(), right.value_ref()],
+                            );
+                            Ok(result)
+                        }
+                        ast::BinaryOp::NotEqEq => {
+                            let f64_ty = self.module.type_f64();
+                            let result = self.call_extern(
+                                c"gc_strict_not_equals",
+                                f64_ty,
+                                &mut [f64_ty.value_ref(), f64_ty.value_ref()],
+                                &mut [left.value_ref(), right.value_ref()],
+                            );
+                            Ok(result)
+                        }
+                        _ => {
+                            todo!(
+                                "visit_expr not implemented for this binary operation {:?}",
+                                expr.op
+                            );
+                        }
                     }
                 }
-            }
+            },
             ast::Expr::Lit(value) => match value {
                 ast::Lit::Num(num) => Ok(self.module.type_f64().const_f64(num.value)),
                 ast::Lit::Null(_) => Ok(self
@@ -536,7 +615,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 ast::Lit::Bool(val) => {
                     // NanBoxed value defined in the runtime
                     let bool_tag = if val.value {
-                        0x7FFA_0000_0000_0000
+                        JS_TRUE_BITS
                     } else {
                         0x7FFB_0000_0000_0000
                     };
@@ -582,11 +661,13 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 if let Some(symbol) = current_scope.get_symbol(ident.sym.to_string()) {
                     match symbol {
                         Symbol::Variable { .. } => {
-                            let current_bb = self.builder.get_insert_block();
-                            Ok(self.builder.load(
-                                self.module.type_f64(),
-                                current_bb.find_value_by_name(ident.sym.as_str()).unwrap(),
-                            ))
+                            let current_fn = self
+                                .current_function
+                                .expect("visit_expr(Ident) called outside of a function");
+                            let alloca = current_fn
+                                .find_value_by_name(ident.sym.as_str())
+                                .expect("variable not found in current function");
+                            Ok(self.builder.load(self.module.type_f64(), alloca))
                         }
                         _ => {
                             panic!("Only variables are supported as arguments to console.log")
@@ -711,10 +792,12 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             _ => return Err("unsupported member property in call".into()),
         };
 
-        let current_bb = self.builder.get_insert_block();
-        let object_alloca = current_bb
+        let current_fn = self
+            .current_function
+            .expect("visit_indirect_call_expr called outside of a function");
+        let object_alloca = current_fn
             .find_value_by_name(object_name)
-            .ok_or_else(|| "variable not found in current basic block".to_string())?;
+            .ok_or_else(|| "variable not found in current function".to_string())?;
         let tagged_object = self.builder.load(self.module.type_f64(), object_alloca);
 
         let f64_ty = self.module.type_f64();
@@ -880,10 +963,12 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
             return Err("assignment target is not a variable".into());
         };
 
-        let current_bb = self.builder.get_insert_block();
-        let object_alloca = current_bb
+        let current_fn = self
+            .current_function
+            .expect("visit_assign_expr called outside of a function");
+        let object_alloca = current_fn
             .find_value_by_name(&object_name)
-            .ok_or_else(|| "variable not found in current basic block".to_string())?;
+            .ok_or_else(|| "variable not found in current function".to_string())?;
         let tagged_object = self.builder.load(self.module.type_f64(), object_alloca);
 
         let assigned_value = if let ast::Expr::Fn(fn_expr) = assign_expr.right.as_ref() {

@@ -18,6 +18,7 @@ use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::rc::Rc;
 
+use super::ast_visitor::JS_TRUE_BITS;
 use super::symbol_table::{SymbolTable, SymbolTableRef};
 
 pub struct CodeGen<'llvm> {
@@ -112,6 +113,20 @@ impl<'llvm> CodeGen<'llvm> {
             .unwrap_or_else(|| self.module.add_fn_declaration(fn_type, name));
 
         self.builder.fn_call(c"", fn_type, function, args)
+    }
+
+    /// Evaluate the truthiness of a NaN-boxed JsValue purely in LLVM IR (no runtime
+    /// call), yielding an `i1`. Only numbers and booleans are handled for now:
+    /// truthy when it's the boolean `true` tag, or a nonzero/non-NaN number.
+    pub(super) fn condition_to(&mut self, value: Value<'llvm>) -> Value<'llvm> {
+        let i64_ty = self.module.type_i64();
+        let f64_ty = self.module.type_f64();
+
+        let bits = self.builder.bitcast(value, i64_ty);
+        let is_true_bool = self.builder.icmp_eq(bits, i64_ty.const_i64(JS_TRUE_BITS));
+        let is_truthy_number = self.builder.fcmp_one(value, f64_ty.const_f64(0.0));
+
+        self.builder.or(is_true_bool, is_truthy_number)
     }
 
     /// Compile the provided AST program into LLVM IR.

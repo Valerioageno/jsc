@@ -12,6 +12,7 @@ pub trait AstVisitor<'ast, ReturnValue, ReturnType>: Sized {
     fn visit_stmts(&mut self, stmts: &'ast [ast::Stmt]);
     fn visit_stmt(&mut self, stmt: &'ast ast::Stmt);
     fn visit_return_stmt(&mut self, stmt: &'ast ast::ReturnStmt);
+    fn visit_if_stmt(&mut self, stmt: &'ast ast::IfStmt);
     fn visit_decl(&mut self, decl: &'ast ast::Decl);
     fn visit_var_declarators(&mut self, decls: &'ast [ast::VarDeclarator]);
     fn visit_var_declarator(&mut self, decls: &'ast ast::VarDeclarator);

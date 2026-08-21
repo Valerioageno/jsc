@@ -1,6 +1,10 @@
+use crate::basic_block::BasicBlock;
 use crate::type_::Type;
 use crate::value::Value;
-use llvm_sys::core::{LLVMDumpValue, LLVMGetParam, LLVMGlobalGetValueType, LLVMSetLinkage};
+use llvm_sys::core::{
+    LLVMDumpValue, LLVMGetFirstBasicBlock, LLVMGetNextBasicBlock, LLVMGetParam,
+    LLVMGlobalGetValueType, LLVMSetLinkage,
+};
 use std::ops::Deref;
 
 use llvm_sys::LLVMLinkage;
@@ -58,6 +62,23 @@ impl<'llvm> FnValue<'llvm> {
             } else {
                 Some(Value::new(param_ref))
             }
+        }
+    }
+
+    /// Find a value by name anywhere within this function's basic blocks.
+    /// Since LLVM names are unique per-function, this works regardless of which
+    /// block the search happens from -- unlike `BasicBlock::find_value_by_name`,
+    /// which only inspects a single block's instructions.
+    pub fn find_value_by_name(&self, name: &str) -> Option<Value<'llvm>> {
+        unsafe {
+            let mut current_bb = LLVMGetFirstBasicBlock(self.value_ref());
+            while !current_bb.is_null() {
+                if let Some(value) = BasicBlock::new(current_bb).find_value_by_name(name) {
+                    return Some(value);
+                }
+                current_bb = LLVMGetNextBasicBlock(current_bb);
+            }
+            None
         }
     }
 

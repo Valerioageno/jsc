@@ -3,13 +3,17 @@ use crate::fn_value::FnValue;
 use crate::module::Module;
 use crate::type_::Type;
 use crate::value::Value;
+use llvm_sys::LLVMIntPredicate;
+use llvm_sys::LLVMRealPredicate;
 use llvm_sys::core::{
-    LLVMBuildAlloca, LLVMBuildArrayAlloca, LLVMBuildCall2, LLVMBuildFAdd, LLVMBuildFDiv,
-    LLVMBuildFSub, LLVMBuildGEP2, LLVMBuildLoad2, LLVMBuildRet, LLVMBuildStore,
-    LLVMCreateBuilderInContext, LLVMDisposeBuilder, LLVMGetInsertBlock, LLVMPositionBuilderAtEnd,
+    LLVMAddIncoming, LLVMBuildAlloca, LLVMBuildArrayAlloca, LLVMBuildBitCast, LLVMBuildBr,
+    LLVMBuildCall2, LLVMBuildCondBr, LLVMBuildFAdd, LLVMBuildFCmp, LLVMBuildFDiv, LLVMBuildFSub,
+    LLVMBuildGEP2, LLVMBuildICmp, LLVMBuildLoad2, LLVMBuildOr, LLVMBuildPhi, LLVMBuildRet,
+    LLVMBuildStore, LLVMCreateBuilderInContext, LLVMDisposeBuilder, LLVMGetInsertBlock,
+    LLVMPositionBuilderAtEnd,
 };
 
-use llvm_sys::prelude::{LLVMBuilderRef, LLVMValueRef};
+use llvm_sys::prelude::{LLVMBasicBlockRef, LLVMBuilderRef, LLVMValueRef};
 use std::ffi::CStr;
 use std::marker::PhantomData;
 
@@ -147,6 +151,114 @@ impl<'llvm> Builder<'llvm> {
     /// Get the current insert block of the builder.
     pub fn get_insert_block(&self) -> BasicBlock<'llvm> {
         unsafe { BasicBlock::new(LLVMGetInsertBlock(self.builder)) }
+    }
+
+    /// Emit an unconditional [br](https://llvm.org/docs/LangRef.html#br-instruction) instruction.
+    pub fn br(&self, dest: BasicBlock<'llvm>) -> Value<'llvm> {
+        let value_ref = unsafe { LLVMBuildBr(self.builder, dest.value_ref()) };
+        Value::new(value_ref)
+    }
+
+    /// Emit a conditional [br](https://llvm.org/docs/LangRef.html#br-instruction) instruction.
+    /// `cond` must be an `i1` value.
+    pub fn cond_br(
+        &self,
+        cond: Value<'llvm>,
+        then_bb: BasicBlock<'llvm>,
+        else_bb: BasicBlock<'llvm>,
+    ) -> Value<'llvm> {
+        let value_ref = unsafe {
+            LLVMBuildCondBr(
+                self.builder,
+                cond.value_ref(),
+                then_bb.value_ref(),
+                else_bb.value_ref(),
+            )
+        };
+        Value::new(value_ref)
+    }
+
+    /// Reinterpret `value`'s bits as `dest_ty`, without any conversion.
+    /// `dest_ty` must have the same bit width as `value`'s type.
+    pub fn bitcast(&self, value: Value<'llvm>, dest_ty: Type<'llvm>) -> Value<'llvm> {
+        let value_ref = unsafe {
+            LLVMBuildBitCast(
+                self.builder,
+                value.value_ref(),
+                dest_ty.value_ref(),
+                c"bitcast".as_ptr(),
+            )
+        };
+        Value::new(value_ref)
+    }
+
+    /// Emit an [icmp eq](https://llvm.org/docs/LangRef.html#icmp-instruction) instruction,
+    /// yielding an `i1` value.
+    pub fn icmp_eq(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {
+        let value_ref = unsafe {
+            LLVMBuildICmp(
+                self.builder,
+                LLVMIntPredicate::LLVMIntEQ,
+                lhs.value_ref(),
+                rhs.value_ref(),
+                c"icmp_eq".as_ptr(),
+            )
+        };
+        Value::new(value_ref)
+    }
+
+    /// Emit an [fcmp one](https://llvm.org/docs/LangRef.html#fcmp-instruction) instruction
+    /// (ordered, not-equal -- `false` when either operand is `NaN`), yielding an `i1` value.
+    pub fn fcmp_one(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {
+        let value_ref = unsafe {
+            LLVMBuildFCmp(
+                self.builder,
+                LLVMRealPredicate::LLVMRealONE,
+                lhs.value_ref(),
+                rhs.value_ref(),
+                c"fcmp_one".as_ptr(),
+            )
+        };
+        Value::new(value_ref)
+    }
+
+    /// Emit a boolean [or](https://llvm.org/docs/LangRef.html#or-instruction) instruction.
+    /// `lhs`/`rhs` must be `i1` values.
+    pub fn or(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {
+        let value_ref = unsafe {
+            LLVMBuildOr(
+                self.builder,
+                lhs.value_ref(),
+                rhs.value_ref(),
+                c"or".as_ptr(),
+            )
+        };
+        Value::new(value_ref)
+    }
+
+    /// Emit a [phi](https://llvm.org/docs/LangRef.html#phi-instruction) node of type `ty`,
+    /// wired up with the given `(value, predecessor block)` incoming pairs.
+    pub fn phi(
+        &self,
+        ty: Type<'llvm>,
+        incoming: &[(Value<'llvm>, BasicBlock<'llvm>)],
+    ) -> Value<'llvm> {
+        let phi_ref = unsafe { LLVMBuildPhi(self.builder, ty.value_ref(), c"phi".as_ptr()) };
+
+        let mut values: Vec<LLVMValueRef> = incoming.iter().map(|(v, _)| v.value_ref()).collect();
+        let mut blocks: Vec<LLVMBasicBlockRef> =
+            incoming.iter().map(|(_, bb)| bb.value_ref()).collect();
+
+        unsafe {
+            LLVMAddIncoming(
+                phi_ref,
+                values.as_mut_ptr(),
+                blocks.as_mut_ptr(),
+                incoming.len() as u32,
+            );
+        }
+
+        Value::new(phi_ref)
     }
 
     /// Add a function call instruction to the IR.
