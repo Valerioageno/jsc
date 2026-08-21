@@ -1,0 +1,6 @@
+{
+  "include": [
+    "harness/assert-notsamevalue-zeros.js",
+    "harness/assert-notsamevalue-objects.js"
+  ]
+}

@@ -1,4 +1,4 @@
-use crate::cli::{CompileArgs, OptLevel};
+use crate::cli::{CodegenArgs, CompileArgs, OptLevel};
 use jsc_ast::visit::AstVisitor;
 use jsc_graph::ModuleGraph;
 use jsc_llvm_codegen::codegen::CodeGen;
@@ -88,6 +88,29 @@ impl Compiler {
         }
     }
 
+    pub fn new_ephemeral(input: &str, codegen: CodegenArgs, output_folder: PathBuf) -> Self {
+        let current_dir = std::env::current_dir().unwrap_or_else(|_| {
+            eprintln!("Failed to get current directory");
+            std::process::exit(1);
+        });
+
+        let source = format!(
+            "file://{}",
+            current_dir.join(PathBuf::from(input)).to_string_lossy()
+        );
+
+        Self {
+            output_folder,
+            executable_name: "app".to_string(),
+            source,
+            otp_level: codegen.opt_level,
+        }
+    }
+
+    pub fn executable_path(&self) -> PathBuf {
+        self.output_folder.join(&self.executable_name)
+    }
+
     pub fn compile(&self) -> Result<(), CompilationError> {
         if self.source.is_empty() {
             return Err(CompilationError::MissingSource);
@@ -116,8 +139,6 @@ impl Compiler {
 
         codegen.visit_program(&program);
 
-        codegen.dump_symbol_table();
-
         let mut buffer = MemoryBuffer::default();
         let target_machine = TargetMachine::new(
             c"x86_64-unknown-linux-musl".into(),
@@ -127,7 +148,6 @@ impl Compiler {
 
         codegen.run_optimization_passes(&target_machine, self.otp_level.into());
 
-        codegen.dump_module();
         codegen.compile_to_obj(&mut buffer, target_machine);
 
         if !self.output_folder.exists()

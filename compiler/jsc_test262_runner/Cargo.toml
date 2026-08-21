@@ -1,0 +1,16 @@
+[package]
+name = "jsc_test262_runner"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "jsc-test262"
+path = "src/main.rs"
+
+[dependencies]
+glob = "0.3.2"
+serde = { version = "1.0.219", features = ["derive"] }
+serde_json = "1.0.140"
+tempfile = "3.14.0"
+
+jsc = { path = "../jsc" }

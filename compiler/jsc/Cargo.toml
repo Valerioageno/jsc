@@ -10,6 +10,7 @@ path = "src/lib.rs"
 [dependencies]
 chrono = "0.4.41"
 clap = {version = "4.5.39", features = ["derive"]}
+tempfile = "3.14.0"
 
 jsc_ast = { path = "../jsc_ast" }
 jsc_graph = { path = "../jsc_graph" }
@@ -20,6 +21,5 @@ jsc_linker = { path = "../jsc_linker" }
 glob = "0.3.2"
  
 [dev-dependencies]
-tempfile = "3.14.0"
 assert_cmd = "2.0.16"
 serial_test = "3.0.0"

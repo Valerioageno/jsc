@@ -207,8 +207,6 @@ impl<'llvm> CodeGen<'llvm> {
 
                 eprintln!("Error during optimization passes: {error_message}");
                 // Handle the error appropriately, e.g., log it or panic.
-            } else {
-                println!("Optimization passes completed successfully.");
             }
             LLVMDisposePassBuilderOptions(opts);
         }
@@ -229,8 +227,6 @@ impl<'llvm> CodeGen<'llvm> {
             if res != 0 {
                 todo!("Error during compilation to object file");
             }
-
-            println!(">>> Size of object file: {}", buffer.bytes().len());
         }
     }
 }

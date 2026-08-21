@@ -19,6 +19,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Install curl
         run: apt-get update && apt-get install -y curl
@@ -54,3 +56,6 @@ jobs:
 
       - name: Run compiler tests
         run: cargo test 
+
+      - name: Run test262
+        run: cargo run --release --bin jsc-test262

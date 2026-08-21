@@ -1,2 +1,2 @@
 pub mod cli;
-mod compile;
+pub mod compile;

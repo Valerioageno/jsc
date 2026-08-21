@@ -8,6 +8,11 @@ enum Command {
     Compile(CompileArgs),
     /// Compile the given source and immediately execute it
     Run(CompileArgs),
+    /// Compile and immediately execute the given source without emitting any
+    /// file to the current working directory (build artifacts are placed in
+    /// a temporary directory that is removed right after execution).
+    /// The `--output`/`-o` flag is ignored.
+    Flash(CompileArgs),
 }
 
 #[derive(Parser, Debug)]
@@ -105,6 +110,40 @@ fn compile(config: &CompileArgs) {
     }
 }
 
+/// Compile and immediately execute the given source, keeping every build
+/// artifact inside a temporary directory that is removed right after the
+/// compiled executable finishes running.
+fn flash(config: &CompileArgs) {
+    let tmp_dir = tempfile::tempdir().unwrap_or_else(|_| {
+        eprintln!("Failed to create temporary directory");
+        process::exit(1);
+    });
+
+    let compiler = Compiler::new_ephemeral(
+        &config.input,
+        config.codegen.clone(),
+        tmp_dir.path().to_owned(),
+    );
+
+    if let Err(err) = compiler.compile() {
+        eprintln!("{err:?}");
+        drop(tmp_dir);
+        process::exit(1);
+    }
+
+    let status = process::Command::new(compiler.executable_path())
+        .stdout(process::Stdio::inherit())
+        .stderr(process::Stdio::inherit())
+        .status()
+        .expect("Failed to execute compiled program");
+
+    // `std::process::exit` does not run destructors, so the temporary
+    // directory must be dropped (and therefore deleted) explicitly first.
+    drop(tmp_dir);
+
+    process::exit(status.code().unwrap_or(1));
+}
+
 // Run the CLI application
 pub fn run_cli() {
     let cli = Cli::parse();
@@ -128,6 +167,7 @@ pub fn run_cli() {
                     process::exit(1);
                 }
             }
+            Command::Flash(args) => flash(args),
         },
     }
 }
