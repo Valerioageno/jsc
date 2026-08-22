@@ -49,6 +49,12 @@ jobs:
           components: clippy, rustfmt
           target: ${{ env.RUST_TARGET }}
 
+      - name: Print libc installation path
+        shell: bash
+        run: |
+          # Avoid permission noise
+          find / -xdev -type f -name 'libc.a' 2>/dev/null
+
       - name: Check formatting
         run: |
           cargo fmt --all -- --check
@@ -60,7 +66,7 @@ jobs:
       - name: Check linting
         run:  |
           cargo clippy --no-default-features --all-targets --locked -- -D warnings
-          cargo clippy --manifest-path runtime/Cargo.toml --all-targets --no-default-features --locked -- -D warnings
+          cargo clippy --manifest-path runtime/Cargo.toml --all-targets --no-default-features --locked --workspace --exclude jsc_runtime -- -D warnings
 
       - name: Cleanup after lint
         run: |
