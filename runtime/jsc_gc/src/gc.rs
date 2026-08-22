@@ -153,8 +153,10 @@ pub extern "C" fn gc_object_get_proto(obj_boxed: f64) -> f64 {
     }
 }
 
+/// # Safety
+/// Might deference a pointer
 #[unsafe(no_mangle)]
-pub extern "C" fn gc_object_set(
+pub unsafe extern "C" fn gc_object_set(
     obj_boxed: f64,
     key: *const core::ffi::c_char,
     value_boxed: f64,
@@ -209,8 +211,10 @@ pub extern "C" fn gc_object_set(
     }
 }
 
+/// # Safety
+/// Might deference a pointer
 #[unsafe(no_mangle)]
-pub extern "C" fn gc_object_get(obj_boxed: f64, key: *const core::ffi::c_char) -> f64 {
+pub unsafe extern "C" fn gc_object_get(obj_boxed: f64, key: *const core::ffi::c_char) -> f64 {
     unsafe {
         if key.is_null() {
             return f64::from_bits(TAG_UNDEFINED);
