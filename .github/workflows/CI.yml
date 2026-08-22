@@ -83,6 +83,9 @@ jobs:
       - name: Run runtime tests
         run: cargo test --manifest-path runtime/Cargo.toml --workspace --exclude jsc_runtime 
 
+      - name: Build runtime
+        run: cd runtime/ && cargo build --release --target ${{ env.RUST_TARGET }}
+
       - name: Run compiler tests
         run: cargo test 
 
