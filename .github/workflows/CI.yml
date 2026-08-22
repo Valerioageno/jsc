@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  fmt-and-lint:
+  fmt-lint-and-test:
     name: Format and lint
     runs-on: ubuntu-latest
 
@@ -35,6 +35,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Loads test262
+          submodules: recursive
+
 
       - name: Rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -56,35 +60,10 @@ jobs:
           cargo clippy --no-default-features --all-targets --locked -- -D warnings
           cargo clippy --manifest-path runtime/Cargo.toml --all-targets --no-default-features --locked -- -D warnings
 
-  tests:
-    needs: [fmt-and-lint]
-
-    name: Build & Test 
-    runs-on: ubuntu-latest
-
-    container:
-      image: ghcr.io/valerioageno/llvm_lld_build:0.1.0
-
-    env:
-      CARGO_TERM_COLOR: always
-      CARGO_INCREMENTAL: 0
-      CARGO_TARGET_DIR: /tmp/cargo-target
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          # Loads test262
-          submodules: recursive
-
-      - name: Install curl
-        run: apt-get update && apt-get install -y curl
-
-      - name: Rust toolchain
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          toolchain: ${{ env.RUST_VERSION }}
-          target: ${{ env.RUST_TARGET }}
+      - name: Cleanup after lint
+        run: |
+          rm -rf /tmp/cargo-target/debug/incremental || true
+          rm -rf /tmp/cargo-target/tmp || true
 
       - name: Print libc installation path
         shell: bash
@@ -97,6 +76,11 @@ jobs:
 
       - name: Run compiler tests
         run: cargo test 
+
+      - name: Cleanup before test262
+        run: |
+          rm -rf /tmp/cargo-target/debug || true
+          df -h
 
       - name: Run test262
         run: cargo run --bin jsc-test262 --locked
