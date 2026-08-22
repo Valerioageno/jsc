@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   fmt-lint-and-test:
-    name: Format and lint
+    name: Format, lint and test
     runs-on: ubuntu-latest
 
     container:
