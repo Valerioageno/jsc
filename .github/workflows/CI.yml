@@ -39,6 +39,8 @@ jobs:
           # Loads test262
           submodules: recursive
 
+      - name: Install curl
+        run: apt-get update && apt-get install -y curl
 
       - name: Rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@v1
