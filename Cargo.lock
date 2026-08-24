@@ -669,6 +669,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "jsc_static_analyzer"
+version = "0.1.0"
+
+[[package]]
 name = "jsc_test262_runner"
 version = "0.1.0"
 dependencies = [

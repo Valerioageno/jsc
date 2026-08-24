@@ -1,8 +1,9 @@
 use std::collections::{HashMap, HashSet};
 use std::env;
 
-use jsc_ast::parser::{parse_internal_module, parse_module};
+use jsc_ast::parser::{ParseError, Parser};
 use jsc_ast::swc::ast::{Module as AstModule, ModuleDecl, ModuleItem};
+use jsc_ast::swc::common::{SourceMap, errors::Handler, sync::Lrc};
 
 const PRELUDE_MODULES: [(&str, &str); 3] = [
     (
@@ -56,9 +57,26 @@ pub enum Module {
     // Will add here JSON, WASM, NPM, etc. in the future.
 }
 
+#[derive(Debug)]
+pub enum ModuleGraphError {
+    AstParseError(ParseError),
+    UrlParseError(url::ParseError),
+}
+
+impl From<ParseError> for ModuleGraphError {
+    fn from(value: ParseError) -> Self {
+        Self::AstParseError(value)
+    }
+}
+
+impl From<url::ParseError> for ModuleGraphError {
+    fn from(value: url::ParseError) -> Self {
+        Self::UrlParseError(value)
+    }
+}
+
 /// Represents a module graph that contains all modules in the source code.
 /// The implementation is based on the `Directed Acyclic Graph (DAG)` data structure.
-#[derive(Debug, Clone)]
 pub struct ModuleGraph {
     /// The root path of the source code.
     root: ModuleSpecifier,
@@ -68,41 +86,49 @@ pub struct ModuleGraph {
     /// The prelude modules that are always imported in the source code.
     /// They include methods like `console.log`, `setTimeout`, etc.
     prelude: Vec<ModuleSpecifier>,
-}
-
-#[derive(Debug)]
-pub enum BuildError {
-    FailedImportParse,
+    parser: Parser,
 }
 
 impl ModuleGraph {
     /// Creates a new `ModuleGraph` with the given root path.
-    pub fn new(root: &str) -> Result<Self, url::ParseError> {
-        Ok(ModuleGraph {
+    pub fn new(
+        root: &str,
+        source_map: Lrc<SourceMap>,
+        handler: Handler,
+    ) -> Result<Self, ModuleGraphError> {
+        let mut mg = ModuleGraph {
             root: ModuleSpecifier::parse(root)?,
             imports: HashMap::new(),
             prelude: Vec::new(),
-        })
+            parser: Parser::new(source_map.clone(), handler),
+        };
+
+        mg.build()?;
+        mg.add_prelude_modules()?;
+
+        Ok(mg)
     }
 
-    /// Iterates over the project nodes and builds the module graph.
-    pub fn build(&mut self) -> Result<(), BuildError> {
+    fn build(&mut self) -> Result<(), ModuleGraphError> {
         Self::build_recursive(self, self.root.clone())
     }
 
-    pub fn add_prelude_modules(&mut self) {
+    fn add_prelude_modules(&mut self) -> Result<(), ModuleGraphError> {
         for (id, source) in PRELUDE_MODULES.iter() {
-            let module_id = ModuleSpecifier::parse(id)
-                // String saved in the source code is always valid
-                .unwrap();
-            let ast = parse_internal_module(source, source);
+            let module_id = ModuleSpecifier::parse(id)?;
+            let ast = self.parser.parse_module_with_source(source, source)?;
             self.add_import(module_id.clone(), ast);
             self.prelude.push(module_id);
         }
+        Ok(())
     }
 
-    fn build_recursive(graph: &mut Self, id: ModuleSpecifier) -> Result<(), BuildError> {
-        let module = parse_module(id.path());
+    fn parse_module(&self, id: &str) -> Result<AstModule, ParseError> {
+        self.parser.parse_module(id)
+    }
+
+    fn build_recursive(graph: &mut Self, id: ModuleSpecifier) -> Result<(), ModuleGraphError> {
+        let module = graph.parse_module(id.path())?;
 
         graph.add_import(id.clone(), module);
 
@@ -134,20 +160,28 @@ impl ModuleGraph {
             })
             .collect();
 
-        // Process imports after collecting them
         for import_id in imports {
-            let saved_mod = graph
-                .get_module_mut(&id)
-                // Safely unwrap since just added
-                .unwrap();
+            let saved_mod = graph.get_module_mut(&id).unwrap();
 
             let Module::Js(module) = saved_mod;
             module.add_import(import_id.clone());
 
             Self::build_recursive(graph, import_id.clone())?;
         }
-
         Ok(())
+    }
+
+    pub fn jsc_program(&mut self) -> jsc_ast::Program {
+        let sorted = self.sort();
+
+        let modules = sorted
+            .iter()
+            .map(|(name, m)| match m {
+                Module::Js(module) => (name.to_owned(), module.ast().clone()),
+            })
+            .collect::<Vec<(String, jsc_ast::swc::ast::Module)>>();
+
+        jsc_ast::Program::new(modules)
     }
 
     /// Add import module to the module graph

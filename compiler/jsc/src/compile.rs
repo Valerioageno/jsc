@@ -1,4 +1,6 @@
 use crate::cli::{CodegenArgs, CompileArgs, OptLevel};
+use jsc_ast::swc::common::errors::Handler;
+use jsc_ast::swc::common::{SourceMap, sync::Lrc};
 use jsc_ast::visit::AstVisitor;
 use jsc_graph::ModuleGraph;
 use jsc_llvm_codegen::codegen::CodeGen;
@@ -115,22 +117,18 @@ impl Compiler {
         if self.source.is_empty() {
             return Err(CompilationError::MissingSource);
         }
-        let mut module_graph =
-            ModuleGraph::new(&self.source).expect("Failed to create module graph");
 
-        module_graph.build().unwrap();
-        module_graph.add_prelude_modules();
+        let source_map: Lrc<SourceMap> = Default::default();
+        let hanlder = Handler::with_tty_emitter(
+            jsc_ast::swc::common::errors::ColorConfig::Auto,
+            true,
+            false,
+            Some(source_map.clone()),
+        );
 
-        let sorted = module_graph.sort();
-
-        let modules = sorted
-            .iter()
-            .map(|(name, m)| match m {
-                jsc_graph::Module::Js(module) => (name.to_owned(), module.ast().clone()),
-            })
-            .collect::<Vec<(String, jsc_ast::swc::ast::Module)>>();
-
-        let program = jsc_ast::Program::new(modules);
+        let program = ModuleGraph::new(&self.source, source_map, hanlder)
+            .expect("Failed to create module graph")
+            .jsc_program();
 
         init_targets();
 
