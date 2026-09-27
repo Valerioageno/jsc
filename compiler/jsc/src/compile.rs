@@ -2,7 +2,7 @@ use crate::cli::{CodegenArgs, CompileArgs, OptLevel};
 use jsc_ast::swc::common::errors::Handler;
 use jsc_ast::swc::common::{SourceMap, sync::Lrc};
 use jsc_ast::visit::AstVisitor;
-use jsc_graph::ModuleGraph;
+use jsc_graph::{ModuleGraph, ModuleGraphError};
 use jsc_llvm_codegen::codegen::CodeGen;
 use jsc_llvm_codegen::memory_buffer::MemoryBuffer;
 use jsc_llvm_codegen::module::Module;
@@ -19,12 +19,20 @@ pub enum CompilationError {
     FailedToCreateDistFolder,
     FailedToCreateRuntimeFile,
     FaieldToLink,
+    FailedToBuildModuleGraph,
+}
+
+impl From<ModuleGraphError> for CompilationError {
+    fn from(_: ModuleGraphError) -> Self {
+        CompilationError::FailedToBuildModuleGraph
+    }
 }
 
 impl CompilationError {
     pub fn as_str(&self) -> &str {
         match self {
             Self::FailedToCreateRuntimeFile => "Failed to create runtime",
+            Self::FailedToBuildModuleGraph => "Failed to build module graph",
             Self::MissingSource => "Missing source",
             Self::FailedToCreateDistFolder => "Failed to create dist folder",
             Self::FailedToGenerateFile => "Failed to generate file",
@@ -126,9 +134,7 @@ impl Compiler {
             Some(source_map.clone()),
         );
 
-        let program = ModuleGraph::new(&self.source, source_map, hanlder)
-            .expect("Failed to create module graph")
-            .jsc_program();
+        let program = ModuleGraph::new(&self.source, source_map, hanlder)?.jsc_program();
 
         init_targets();
 
