@@ -1,0 +1,7 @@
+[package]
+name = "jsc_symbol_table"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+jsc_ast = { path = "../jsc_ast" }

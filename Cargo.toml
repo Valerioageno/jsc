@@ -6,7 +6,7 @@ members = [
 		"compiler/jsc_graph", 
 		"compiler/jsc_linker", 
 		"compiler/jsc_lld", 
-		"compiler/jsc_llvm_codegen", "compiler/jsc_static_analyzer",
+		"compiler/jsc_llvm_codegen", "compiler/jsc_static_analyzer", "compiler/jsc_symbol_table",
 		"compiler/jsc_test262_runner"
 ]
 

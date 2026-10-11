@@ -7,4 +7,5 @@ pub use ast::visit;
 pub mod swc {
     pub use swc_common as common;
     pub use swc_ecma_ast as ast;
+    pub use swc_ecma_visit as visit;
 }

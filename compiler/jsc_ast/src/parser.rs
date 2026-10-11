@@ -11,13 +11,13 @@ pub enum ParseError {
     Syntax(swc_ecma_parser::error::Error),
 }
 
-pub struct Parser {
+pub struct Parser<'a> {
     source_map: Lrc<SourceMap>,
-    handler: Handler,
+    handler: &'a Handler,
 }
 
-impl Parser {
-    pub fn new(source_map: Lrc<SourceMap>, handler: Handler) -> Self {
+impl<'a> Parser<'a> {
+    pub fn new(source_map: Lrc<SourceMap>, handler: &'a Handler) -> Self {
         Self {
             source_map,
             handler,
@@ -30,12 +30,12 @@ impl Parser {
 
         // Emit recoverable errors
         for e in parser.take_errors() {
-            e.into_diagnostic(&self.handler).emit();
+            e.into_diagnostic(self.handler).emit();
         }
 
         parser.parse_module().map_err(|e| {
             // Emit unrecoverable errors
-            e.clone().into_diagnostic(&self.handler).emit();
+            e.clone().into_diagnostic(self.handler).emit();
             ParseError::Syntax(e)
         })
     }

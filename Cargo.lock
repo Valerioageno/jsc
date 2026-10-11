@@ -624,6 +624,7 @@ dependencies = [
  "jsc_graph",
  "jsc_linker",
  "jsc_llvm_codegen",
+ "jsc_static_analyzer",
  "serial_test",
  "tempfile",
 ]
@@ -635,6 +636,7 @@ dependencies = [
  "swc_common",
  "swc_ecma_ast",
  "swc_ecma_parser",
+ "swc_ecma_visit",
 ]
 
 [[package]]
@@ -671,6 +673,17 @@ dependencies = [
 [[package]]
 name = "jsc_static_analyzer"
 version = "0.1.0"
+dependencies = [
+ "jsc_ast",
+ "jsc_symbol_table",
+]
+
+[[package]]
+name = "jsc_symbol_table"
+version = "0.1.0"
+dependencies = [
+ "jsc_ast",
+]
 
 [[package]]
 name = "jsc_test262_runner"
@@ -1282,6 +1295,21 @@ dependencies = [
  "swc_common",
  "swc_ecma_ast",
  "swc_ecma_lexer",
+ "tracing",
+]
+
+[[package]]
+name = "swc_ecma_visit"
+version = "14.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d187b3440f20dac5d5a61aaedff585aefac9c75c1a6650abb7f25936a4f0e67"
+dependencies = [
+ "new_debug_unreachable",
+ "num-bigint",
+ "swc_atoms",
+ "swc_common",
+ "swc_ecma_ast",
+ "swc_visit",
  "tracing",
 ]
 

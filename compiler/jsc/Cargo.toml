@@ -15,6 +15,7 @@ tempfile = "3.14.0"
 jsc_ast = { path = "../jsc_ast" }
 jsc_graph = { path = "../jsc_graph" }
 jsc_llvm_codegen = { path = "../jsc_llvm_codegen" }
+jsc_static_analyzer = { path = "../jsc_static_analyzer" }
 jsc_linker = { path = "../jsc_linker" }
 
 [build-dependencies]

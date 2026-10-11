@@ -1,0 +1,72 @@
+use jsc_ast::swc::visit::Visit;
+use jsc_symbol_table::{ScopeKind, SymbolKind};
+
+use crate::static_analyzer::StaticAnalyzer;
+
+impl<'a> Visit for StaticAnalyzer<'a> {
+    fn visit_module(&mut self, node: &jsc_ast::swc::ast::Module) {
+        let filename = self.source_map.span_to_filename(node.span);
+
+        let is_prelude = filename.to_string().starts_with("jsc://");
+
+        if is_prelude {
+            self.symbol_table.enter_scope(ScopeKind::PreludeModule);
+        } else {
+            self.symbol_table.enter_scope(ScopeKind::Module);
+        }
+
+        self.visit_module_items(&node.body);
+
+        self.symbol_table.leave_scope();
+    }
+
+    fn visit_module_items(&mut self, node: &[jsc_ast::swc::ast::ModuleItem]) {
+        for item in node {
+            self.visit_module_item(item);
+        }
+    }
+    fn visit_module_item(&mut self, node: &jsc_ast::swc::ast::ModuleItem) {
+        match node {
+            jsc_ast::swc::ast::ModuleItem::ModuleDecl(module_decl) => {
+                self.visit_module_decl(module_decl)
+            }
+            jsc_ast::swc::ast::ModuleItem::Stmt(stmt) => self.visit_stmt(stmt),
+        }
+    }
+
+    fn visit_stmt(&mut self, node: &jsc_ast::swc::ast::Stmt) {
+        match node {
+            jsc_ast::swc::ast::Stmt::Decl(decl) => self.visit_decl(decl),
+            _ => {}
+        }
+    }
+
+    fn visit_decl(&mut self, node: &jsc_ast::swc::ast::Decl) {
+        match node {
+            jsc_ast::swc::ast::Decl::Var(var_decl) => self.visit_var_decl(var_decl),
+            _ => {}
+        }
+    }
+
+    fn visit_var_decl(&mut self, node: &jsc_ast::swc::ast::VarDecl) {
+        for declaration in &node.decls {
+            if let Some(name) = declaration.name.as_ident() {
+                self.symbol_table.declare_value(
+                    name.sym.to_string(),
+                    SymbolKind::ValueVar,
+                    declaration.span,
+                );
+            }
+        }
+    }
+
+    fn visit_module_decl(&mut self, _node: &jsc_ast::swc::ast::ModuleDecl) {}
+
+    fn visit_var_declarator(&mut self, node: &jsc_ast::swc::ast::VarDeclarator) {
+        println!("visited");
+        if let Some(name) = node.name.as_ident() {
+            self.symbol_table
+                .declare_value(name.to_string(), SymbolKind::ValueVar, node.span);
+        }
+    }
+}

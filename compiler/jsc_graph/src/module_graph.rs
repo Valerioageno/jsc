@@ -77,7 +77,7 @@ impl From<url::ParseError> for ModuleGraphError {
 
 /// Represents a module graph that contains all modules in the source code.
 /// The implementation is based on the `Directed Acyclic Graph (DAG)` data structure.
-pub struct ModuleGraph {
+pub struct ModuleGraph<'a> {
     /// The root path of the source code.
     root: ModuleSpecifier,
     /// All the other files imported in the source code.
@@ -86,15 +86,15 @@ pub struct ModuleGraph {
     /// The prelude modules that are always imported in the source code.
     /// They include methods like `console.log`, `setTimeout`, etc.
     prelude: Vec<ModuleSpecifier>,
-    parser: Parser,
+    parser: Parser<'a>,
 }
 
-impl ModuleGraph {
+impl<'a> ModuleGraph<'a> {
     /// Creates a new `ModuleGraph` with the given root path.
     pub fn new(
         root: &str,
         source_map: Lrc<SourceMap>,
-        handler: Handler,
+        handler: &'a Handler,
     ) -> Result<Self, ModuleGraphError> {
         let mut mg = ModuleGraph {
             root: ModuleSpecifier::parse(root)?,
@@ -116,7 +116,7 @@ impl ModuleGraph {
     fn add_prelude_modules(&mut self) -> Result<(), ModuleGraphError> {
         for (id, source) in PRELUDE_MODULES.iter() {
             let module_id = ModuleSpecifier::parse(id)?;
-            let ast = self.parser.parse_module_with_source(source, source)?;
+            let ast = self.parser.parse_module_with_source(id, source)?;
             self.add_import(module_id.clone(), ast);
             self.prelude.push(module_id);
         }

@@ -7,6 +7,7 @@ use jsc_llvm_codegen::codegen::CodeGen;
 use jsc_llvm_codegen::memory_buffer::MemoryBuffer;
 use jsc_llvm_codegen::module::Module;
 use jsc_llvm_codegen::target_machine::{TargetMachine, init_targets};
+use jsc_static_analyzer::{StaticAnalysisArtifacts, StaticAnalysisError, StaticAnalyzer};
 use std::fmt;
 use std::path::PathBuf;
 
@@ -20,11 +21,18 @@ pub enum CompilationError {
     FailedToCreateRuntimeFile,
     FaieldToLink,
     FailedToBuildModuleGraph,
+    FailedStaticAnalysis,
 }
 
 impl From<ModuleGraphError> for CompilationError {
     fn from(_: ModuleGraphError) -> Self {
         CompilationError::FailedToBuildModuleGraph
+    }
+}
+
+impl From<StaticAnalysisError> for CompilationError {
+    fn from(_: StaticAnalysisError) -> Self {
+        CompilationError::FailedStaticAnalysis
     }
 }
 
@@ -37,6 +45,7 @@ impl CompilationError {
             Self::FailedToCreateDistFolder => "Failed to create dist folder",
             Self::FailedToGenerateFile => "Failed to generate file",
             Self::FaieldToLink => "Failed to link object files",
+            Self::FailedStaticAnalysis => "Failed static analysis",
         }
     }
 }
@@ -127,14 +136,19 @@ impl Compiler {
         }
 
         let source_map: Lrc<SourceMap> = Default::default();
-        let hanlder = Handler::with_tty_emitter(
+        let handler = Handler::with_tty_emitter(
             jsc_ast::swc::common::errors::ColorConfig::Auto,
             true,
             false,
             Some(source_map.clone()),
         );
 
-        let program = ModuleGraph::new(&self.source, source_map, hanlder)?.jsc_program();
+        let program = ModuleGraph::new(&self.source, source_map.clone(), &handler)?.jsc_program();
+
+        let StaticAnalysisArtifacts { symbol_table } =
+            StaticAnalyzer::new(&program, source_map.clone(), &handler).analyze()?;
+
+        symbol_table.dump();
 
         init_targets();
 
