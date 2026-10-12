@@ -1,8 +1,77 @@
+#![allow(dead_code)]
+use std::sync::{Arc, Mutex};
+
 use jsc_ast::Program;
 use jsc_ast::parser::Parser;
-use jsc_ast::swc::common::errors::Handler;
+use jsc_ast::swc::common::errors::{DiagnosticBuilder, Emitter, Handler, Level};
 use jsc_ast::swc::common::{SourceMap, sync::Lrc};
 use jsc_static_analyzer::{StaticAnalysisArtifacts, StaticAnalysisError, StaticAnalyzer};
+
+struct DiagnosticCollector {
+    level: Level,
+    messages: Arc<Mutex<Vec<String>>>,
+}
+
+impl Emitter for DiagnosticCollector {
+    fn emit(&mut self, db: &mut DiagnosticBuilder<'_>) {
+        if db.level == self.level {
+            self.messages.lock().unwrap().push(db.message());
+        }
+    }
+}
+
+fn analyze_collecting(
+    source: &str,
+    level: Level,
+) -> (
+    Result<StaticAnalysisArtifacts, StaticAnalysisError>,
+    Vec<String>,
+) {
+    let source_map: Lrc<SourceMap> = Default::default();
+    let messages = Arc::new(Mutex::new(Vec::new()));
+    let handler = Handler::with_emitter(
+        true,
+        false,
+        Box::new(DiagnosticCollector {
+            level,
+            messages: messages.clone(),
+        }),
+    );
+
+    let module = Parser::new(source_map.clone(), &handler)
+        .parse_module_with_source("test.js", source)
+        .expect("source should parse");
+
+    let program = Program::new(vec![("test.js".to_string(), module)]);
+
+    let result = StaticAnalyzer::new(&program, source_map, &handler).analyze();
+
+    let collected = messages.lock().unwrap().clone();
+
+    (result, collected)
+}
+
+/// Parse and statically analyze `source`, returning the messages of the errors reported.
+///
+/// Panics if the analysis succeeds.
+pub fn analyze_errors(source: &str) -> Vec<String> {
+    let (result, errors) = analyze_collecting(source, Level::Error);
+
+    assert!(result.is_err(), "analysis should have failed");
+
+    errors
+}
+
+/// Parse and statically analyze `source`, returning the messages of the warnings reported.
+///
+/// Panics if the analysis fails.
+pub fn analyze_warnings(source: &str) -> Vec<String> {
+    let (result, warnings) = analyze_collecting(source, Level::Warning);
+
+    assert!(result.is_ok(), "analysis should have succeeded");
+
+    warnings
+}
 
 /// Parse and statically analyze a single module built from `source`
 pub fn analyze(source: &str) -> Result<StaticAnalysisArtifacts, StaticAnalysisError> {

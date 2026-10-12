@@ -96,8 +96,7 @@ impl SymbolTable {
         };
 
         if let Some(symbol_id) = symbol {
-            let mut symbol = self.symbols[symbol_id.0].clone();
-            symbol.mark_referenced();
+            self.symbols[symbol_id.0].mark_referenced();
 
             self.references
                 .push(Reference::new(name, self.current_scope, symbol_id));
@@ -301,5 +300,27 @@ mod tests {
         assert_eq!(scope.type_bindings["TypeName"].0, type_symbol.0);
         assert!(!scope.value_bindings.contains_key("TypeName"));
         assert!(st.add_reference("TypeName".to_string()).is_err());
+    }
+
+    #[test]
+    fn it_marks_the_symbol_as_referenced_when_adding_a_reference() {
+        let mut st = SymbolTable::new();
+
+        st.declare_value(
+            "variableName".to_string(),
+            SymbolKind::ValueVar,
+            Span::dummy(),
+        );
+
+        assert_eq!(st.symbols_where(|symbol| symbol.is_referenced()).count(), 0);
+
+        assert!(st.add_reference("variableName".to_string()).is_ok());
+
+        let referenced: Vec<_> = st
+            .symbols_where(|symbol| symbol.is_referenced())
+            .map(|symbol| symbol.name().to_string())
+            .collect();
+
+        assert_eq!(referenced, vec!["variableName".to_string()]);
     }
 }

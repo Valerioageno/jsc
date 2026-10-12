@@ -47,7 +47,11 @@ impl<'a> StaticAnalyzer<'a> {
         }) {
             self.warn(
                 symbol.span(),
-                &format!("{} is defined but never used", symbol.kind()),
+                &format!(
+                    "{} \"{}\" is defined but never used",
+                    symbol.kind(),
+                    symbol.name()
+                ),
             );
         }
 

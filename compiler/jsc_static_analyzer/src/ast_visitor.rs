@@ -25,6 +25,7 @@ impl<'a> Visit for StaticAnalyzer<'a> {
             self.visit_module_item(item);
         }
     }
+
     fn visit_module_item(&mut self, node: &jsc_ast::swc::ast::ModuleItem) {
         match node {
             jsc_ast::swc::ast::ModuleItem::ModuleDecl(module_decl) => {
@@ -37,13 +38,33 @@ impl<'a> Visit for StaticAnalyzer<'a> {
     fn visit_stmt(&mut self, node: &jsc_ast::swc::ast::Stmt) {
         match node {
             jsc_ast::swc::ast::Stmt::Decl(decl) => self.visit_decl(decl),
+            jsc_ast::swc::ast::Stmt::Expr(_) => {}
             _ => {}
+        }
+    }
+
+    fn visit_expr(&mut self, node: &jsc_ast::swc::ast::Expr) {
+        match node {
+            jsc_ast::swc::ast::Expr::Ident(ident) => self.visit_ident(ident),
+            jsc_ast::swc::ast::Expr::Assign(_) => {}
+            _ => {}
+        }
+    }
+
+    fn visit_ident(&mut self, node: &jsc_ast::swc::ast::Ident) {
+        if self
+            .symbol_table
+            .add_reference(node.sym.to_string())
+            .is_err()
+        {
+            self.error(node.span, &format!("Symbol \"{}\" not found", node.sym));
         }
     }
 
     fn visit_decl(&mut self, node: &jsc_ast::swc::ast::Decl) {
         match node {
             jsc_ast::swc::ast::Decl::Var(var_decl) => self.visit_var_decl(var_decl),
+            jsc_ast::swc::ast::Decl::Class(_) => {}
             _ => {}
         }
     }
@@ -57,13 +78,16 @@ impl<'a> Visit for StaticAnalyzer<'a> {
                     declaration.span,
                 );
             }
+
+            if let Some(expr) = &declaration.init {
+                self.visit_expr(expr);
+            }
         }
     }
 
     fn visit_module_decl(&mut self, _node: &jsc_ast::swc::ast::ModuleDecl) {}
 
     fn visit_var_declarator(&mut self, node: &jsc_ast::swc::ast::VarDeclarator) {
-        println!("visited");
         if let Some(name) = node.name.as_ident() {
             self.symbol_table
                 .declare_value(name.to_string(), SymbolKind::ValueVar, node.span);
