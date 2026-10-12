@@ -68,8 +68,22 @@ impl SymbolTable {
         symbol_id
     }
 
-    pub fn declare_type(&mut self) -> SymbolId {
-        todo!()
+    pub fn declare_type(&mut self, name: String, kind: SymbolKind, span: Span) -> SymbolId {
+        let symbol_id = SymbolId(self.symbols.len());
+
+        self.symbols.push(Symbol::new(
+            symbol_id,
+            name.clone(),
+            kind,
+            self.current_scope,
+            span,
+        ));
+
+        self.scopes[self.current_scope.0]
+            .type_bindings
+            .insert(name, symbol_id);
+
+        symbol_id
     }
 
     /// Add a reference to an existing symbol in the table.
@@ -273,5 +287,19 @@ mod tests {
         st.leave_scope();
 
         assert_eq!(st.current_scope.0, global_scope.0);
+    }
+
+    #[test]
+    fn it_declares_a_type_in_the_type_bindings_only() {
+        let mut st = SymbolTable::new();
+
+        let type_symbol =
+            st.declare_type("TypeName".to_string(), SymbolKind::TsType, Span::dummy());
+
+        let scope = st.get_scope_by_id(st.current_scope);
+
+        assert_eq!(scope.type_bindings["TypeName"].0, type_symbol.0);
+        assert!(!scope.value_bindings.contains_key("TypeName"));
+        assert!(st.add_reference("TypeName".to_string()).is_err());
     }
 }

@@ -10,6 +10,7 @@ const FLAG_IS_REFERENCED: u8 = 0b0000_0001;
 pub enum SymbolKind {
     ValueVar,
     ValueFunction,
+    TsType,
 }
 
 impl fmt::Display for SymbolKind {
@@ -17,6 +18,7 @@ impl fmt::Display for SymbolKind {
         match self {
             SymbolKind::ValueVar => write!(f, "Variable"),
             SymbolKind::ValueFunction => write!(f, "Function"),
+            SymbolKind::TsType => write!(f, "Type"),
         }
     }
 }

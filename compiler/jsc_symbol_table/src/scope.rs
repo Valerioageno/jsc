@@ -35,7 +35,7 @@ pub struct Scope {
     /// Values bond within the current scope
     pub value_bindings: HashMap<String, SymbolId>,
     /// Types bond within the current scope
-    type_bindings: HashMap<String, SymbolId>,
+    pub type_bindings: HashMap<String, SymbolId>,
 }
 
 impl Scope {
