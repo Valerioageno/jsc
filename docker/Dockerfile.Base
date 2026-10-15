@@ -42,6 +42,7 @@ RUN cmake -G Ninja ../llvm \
 # Generated headers only; build.rs of jsc_lld includes llvm/build/include
 WORKDIR /opt/llvm-project/llvm/build
 RUN cmake .. -DCMAKE_BUILD_TYPE=Release \
+    -DLLVM_TARGETS_TO_BUILD="X86;AArch64" \
     -DCMAKE_C_COMPILER=/usr/bin/gcc \
     -DCMAKE_CXX_COMPILER=/usr/bin/g++
 
@@ -50,7 +51,7 @@ FROM debian:bookworm-slim
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        build-essential ca-certificates zlib1g-dev libzstd-dev && \
+        build-essential ca-certificates git zlib1g-dev libzstd-dev && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /usr/local/llvm-shared /usr/local/llvm-shared
