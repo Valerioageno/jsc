@@ -1,3 +1,4 @@
+use jsc_ast::swc::ast::CallExpr;
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::{ScopeKind, SymbolKind};
 
@@ -38,17 +39,32 @@ impl<'a> Visit for StaticAnalyzer<'a> {
     fn visit_stmt(&mut self, node: &jsc_ast::swc::ast::Stmt) {
         match node {
             jsc_ast::swc::ast::Stmt::Decl(decl) => self.visit_decl(decl),
-            jsc_ast::swc::ast::Stmt::Expr(_) => {}
+            jsc_ast::swc::ast::Stmt::Expr(expr_stmt) => self.visit_expr_stmt(expr_stmt),
             _ => {}
         }
+    }
+
+    fn visit_expr_stmt(&mut self, node: &jsc_ast::swc::ast::ExprStmt) {
+        self.visit_expr(&node.expr);
     }
 
     fn visit_expr(&mut self, node: &jsc_ast::swc::ast::Expr) {
         match node {
             jsc_ast::swc::ast::Expr::Ident(ident) => self.visit_ident(ident),
             jsc_ast::swc::ast::Expr::Assign(_) => {}
+            jsc_ast::swc::ast::Expr::Call(call_expr) => self.visit_call_expr(call_expr),
             _ => {}
         }
+    }
+
+    fn visit_call_expr(&mut self, node: &CallExpr) {
+        for arg in &node.args {
+            self.visit_expr_or_spread(arg);
+        }
+    }
+
+    fn visit_expr_or_spread(&mut self, node: &jsc_ast::swc::ast::ExprOrSpread) {
+        self.visit_expr(&node.expr);
     }
 
     fn visit_ident(&mut self, node: &jsc_ast::swc::ast::Ident) {

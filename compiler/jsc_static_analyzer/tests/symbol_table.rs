@@ -34,3 +34,16 @@ fn it_marks_only_the_referenced_variable() {
     assert!(x.is_referenced());
     assert!(!a.is_referenced());
 }
+
+#[test]
+fn it_marks_the_variable_passed_as_argument_as_referenced() {
+    let artifacts = utils::analyze("const x = 10; console.log(x);").expect("Failed to analyze");
+
+    let x = artifacts
+        .symbol_table
+        .symbols_where(|s| s.name() == "x")
+        .next()
+        .expect("symbol `x` should be declared");
+
+    assert!(x.is_referenced());
+}
