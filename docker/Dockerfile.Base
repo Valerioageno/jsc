@@ -1,4 +1,4 @@
-FROM debian:bookworm
+FROM debian:bookworm AS builder
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
@@ -8,7 +8,7 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 
 # Clone the whole LLVM project at specific version 20.1.0
-RUN git clone --branch llvmorg-20.1.0 --depth=1 https://github.com/llvm/llvm-project.git /opt/llvm-project
+RUN git clone --branch llvmorg-20.1.0 --depth=1 --single-branch https://github.com/llvm/llvm-project.git /opt/llvm-project
 
 # -------- Build LLVM as shared libraries --------
 WORKDIR /opt/llvm-project/build-llvm-shared
@@ -16,8 +16,13 @@ RUN cmake -G Ninja ../llvm \
     -DLLVM_ENABLE_PROJECTS="llvm" \
     -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_SHARED_LIBS=ON \
+    -DLLVM_TARGETS_TO_BUILD="X86;AArch64" \
+    -DLLVM_INCLUDE_TESTS=OFF \
+    -DLLVM_INCLUDE_EXAMPLES=OFF \
+    -DLLVM_INCLUDE_BENCHMARKS=OFF \
+    -DLLVM_INCLUDE_DOCS=OFF \
     -DCMAKE_INSTALL_PREFIX=/usr/local/llvm-shared && \
-    ninja install
+    ninja install/strip
 
 # -------- Build LLD as static library, linking to shared LLVM --------
 WORKDIR /opt/llvm-project/build-lld-static
@@ -25,36 +30,42 @@ RUN cmake -G Ninja ../llvm \
     -DLLVM_ENABLE_PROJECTS="lld" \
     -DCMAKE_BUILD_TYPE=Release \
     -DBUILD_SHARED_LIBS=OFF \
+    -DLLVM_TARGETS_TO_BUILD="X86;AArch64" \
+    -DLLVM_INCLUDE_TESTS=OFF \
+    -DLLVM_INCLUDE_EXAMPLES=OFF \
+    -DLLVM_INCLUDE_BENCHMARKS=OFF \
+    -DLLVM_INCLUDE_DOCS=OFF \
     -DLLVM_DIR=/usr/local/llvm-shared/lib/cmake/llvm \
     -DCMAKE_INSTALL_PREFIX=/usr/local/lld-static && \
-    ninja install 
+    ninja install/strip 
 
-# Add installed binaries to PATH
-ENV PATH="/usr/local/llvm-shared/bin:/usr/local/lld-static/bin:${PATH}"
-
-# Show installed LLD static libs and LLVM shared libs (for debugging)
-RUN ls -lh /usr/local/lld-static/lib/liblld* && \
-    ls -lh /usr/local/llvm-shared/lib/libLLVM*so*
-
-# Build header files
-WORKDIR /opt/llvm-project/llvm
-RUN ["mkdir", "build"]
+# Generated headers only; build.rs of jsc_lld includes llvm/build/include
 WORKDIR /opt/llvm-project/llvm/build
 RUN cmake .. -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER=/usr/bin/gcc \
     -DCMAKE_CXX_COMPILER=/usr/bin/g++
 
-RUN rm -rf /opt/llvm-project/build-llvm-shared /opt/llvm-project/build-lld-static
+# -------- Final slim image: only installed artifacts and headers --------
+FROM debian:bookworm-slim
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        build-essential ca-certificates zlib1g-dev libzstd-dev && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /usr/local/llvm-shared /usr/local/llvm-shared
+COPY --from=builder /usr/local/lld-static /usr/local/lld-static
+COPY --from=builder /opt/llvm-project/llvm/include /opt/llvm-project/llvm/include
+COPY --from=builder /opt/llvm-project/llvm/build/include /opt/llvm-project/llvm/build/include
+COPY --from=builder /opt/llvm-project/lld/include /opt/llvm-project/lld/include
+
+ENV PATH="/usr/local/llvm-shared/bin:/usr/local/lld-static/bin:${PATH}"
 
 # llvm_sys crate require to set the correct prefix in order to 
 # load the right `llvm-config` bin
 ENV LLVM_SYS_201_PREFIX="/usr/local/llvm-shared"
-ENV LD_LIBRARY_PATH=/usr/local/llvm-shared/lib:$LD_LIBRARY_PATH
-
-RUN ["/bin/bash", "-c", "apt-get update && apt-get install -y zlib1g-dev libzstd-dev"]
+ENV LD_LIBRARY_PATH=/usr/local/llvm-shared/lib
 
 LABEL org.opencontainers.image.source=https://github.com/Valerioageno/jsc
 LABEL org.opencontainers.image.description="Base LLVM/LLD image for JSC project"
 LABEL org.opencontainers.image.licenses=MIT
-
-

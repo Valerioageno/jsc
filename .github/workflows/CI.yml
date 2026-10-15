@@ -25,7 +25,7 @@ jobs:
 
     container:
       # clippy needs LLVM and LLD builds (fmt doesn't)
-      image: ghcr.io/valerioageno/llvm_lld_build:0.1.0
+      image: ghcr.io/valerioageno/llvm_lld_build:0.1.1
 
     env:
       CARGO_TERM_COLOR: always
