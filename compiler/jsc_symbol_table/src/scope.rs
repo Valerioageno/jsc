@@ -13,6 +13,7 @@ pub enum ScopeKind {
     Module,
     Function,
     Block,
+    Object,
 }
 
 impl fmt::Display for ScopeKind {
@@ -23,6 +24,7 @@ impl fmt::Display for ScopeKind {
             ScopeKind::Module => write!(f, "Module"),
             ScopeKind::Function => write!(f, "Function"),
             ScopeKind::Block => write!(f, "Block"),
+            ScopeKind::Object => write!(f, "Object"),
         }
     }
 }

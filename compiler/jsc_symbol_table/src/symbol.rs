@@ -10,6 +10,7 @@ const FLAG_IS_REFERENCED: u8 = 0b0000_0001;
 pub enum SymbolKind {
     ValueVar,
     ValueFunction,
+    ObjIdent,
     TsType,
 }
 
@@ -19,6 +20,7 @@ impl fmt::Display for SymbolKind {
             SymbolKind::ValueVar => write!(f, "Variable"),
             SymbolKind::ValueFunction => write!(f, "Function"),
             SymbolKind::TsType => write!(f, "Type"),
+            SymbolKind::ObjIdent => write!(f, "Object"),
         }
     }
 }
@@ -35,8 +37,11 @@ pub struct Symbol {
     kind: SymbolKind,
     /// The scope where the symbol is declared
     scope: ScopeId,
+    /// Object, Functions, etc define an inner scope
+    child_scope: Option<ScopeId>,
     /// Custom flags
     flags: u8,
+
     span: Span,
 }
 
@@ -47,6 +52,7 @@ impl Symbol {
             name,
             kind,
             scope,
+            child_scope: None,
             flags: 0b0000_0000,
             span,
         }
@@ -78,5 +84,13 @@ impl Symbol {
 
     pub fn scope(&self) -> ScopeId {
         self.scope
+    }
+
+    pub fn child_scope(&self) -> Option<ScopeId> {
+        self.child_scope
+    }
+
+    pub fn set_child_scope(&mut self, scope: ScopeId) {
+        self.child_scope = Some(scope);
     }
 }

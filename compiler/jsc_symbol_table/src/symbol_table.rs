@@ -4,7 +4,7 @@ use crate::reference::Reference;
 use crate::scope::{Scope, ScopeId, ScopeKind};
 use crate::symbol::{Symbol, SymbolId, SymbolKind};
 
-pub enum AddReferenceErr {
+pub enum SymbolLookupError {
     CantFindSymbolInThisScope,
 }
 
@@ -26,6 +26,10 @@ impl SymbolTable {
             references: Vec::new(),
             current_scope: ScopeId(scopes.len() - 1),
         }
+    }
+
+    pub fn set_child_scope(&mut self, symbol: SymbolId, scope: ScopeId) {
+        self.symbols[symbol.0].set_child_scope(scope);
     }
 
     pub fn enter_scope(&mut self, kind: ScopeKind) -> ScopeId {
@@ -86,24 +90,60 @@ impl SymbolTable {
         symbol_id
     }
 
+    fn find_symbol_from_current_scope(&self, name: &str) -> Result<SymbolId, SymbolLookupError> {
+        if let Some(sym) = self
+            .traverse_upward_scopes_until(|scope| scope.value_bindings.contains_key(name))
+            .find_map(|scope| scope.value_bindings.get(name).copied())
+        {
+            return Ok(sym);
+        }
+        Err(SymbolLookupError::CantFindSymbolInThisScope)
+    }
+
+    pub fn add_nested_reference(&mut self, path: &[String]) -> Result<(), SymbolLookupError> {
+        let first_segment = path
+            .first()
+            .ok_or(SymbolLookupError::CantFindSymbolInThisScope)?;
+        let mut symbol = self.find_symbol_from_current_scope(first_segment)?;
+
+        self.record_reference(first_segment, symbol);
+
+        for path_segment in &path[1..] {
+            let scope_id = self.symbols[symbol.0]
+                .child_scope()
+                .ok_or(SymbolLookupError::CantFindSymbolInThisScope)?;
+            symbol = *self.scopes[scope_id.0]
+                .value_bindings
+                .get(path_segment)
+                .ok_or(SymbolLookupError::CantFindSymbolInThisScope)?;
+
+            self.record_reference(path_segment, symbol);
+        }
+
+        Ok(())
+    }
+
     /// Add a reference to an existing symbol in the table.
     ///
     /// Note: to prevent hoisting missing symbols, declarations must be recorded first
-    pub fn add_reference(&mut self, name: String) -> Result<(), AddReferenceErr> {
+    pub fn add_reference(&mut self, name: String) -> Result<(), SymbolLookupError> {
         let symbol = {
             self.traverse_upward_scopes_until(|scope| scope.value_bindings.contains_key(&name))
                 .find_map(|scope| scope.value_bindings.get(&name).copied())
         };
 
         if let Some(symbol_id) = symbol {
-            self.symbols[symbol_id.0].mark_referenced();
-
-            self.references
-                .push(Reference::new(name, self.current_scope, symbol_id));
+            self.record_reference(&name, symbol_id);
 
             return Ok(());
         }
-        Err(AddReferenceErr::CantFindSymbolInThisScope)
+        Err(SymbolLookupError::CantFindSymbolInThisScope)
+    }
+
+    fn record_reference(&mut self, name: &str, symbol: SymbolId) {
+        self.symbols[symbol.0].mark_referenced();
+        self.references
+            .push(Reference::new(name.to_string(), self.current_scope, symbol));
     }
 
     /// Traverse the scopes from `self.current_scope` upward until the predicate condition
@@ -149,7 +189,7 @@ impl SymbolTable {
                 .unwrap_or_else(|| "<None>".to_string());
 
             println!(
-                "{:<6} {:<15} {:<8}",
+                "{:<6} {:<15.15} {:<8}",
                 scope.id().0,
                 scope.kind().to_string(),
                 parent
@@ -165,12 +205,12 @@ impl SymbolTable {
         println!("{}", "-".repeat(58));
         for symbol in &self.symbols {
             println!(
-                "{:<6} {:<15} {:<15} {:<8} {:<10}",
+                "{:<6} {:<15.15} {:<15.15} {:<8} {:<10}",
                 symbol.id().0,
                 symbol.name(),
-                symbol.kind(),
+                symbol.kind().to_string(),
                 symbol.scope().0,
-                symbol.is_referenced()
+                symbol.is_referenced().to_string()
             );
         }
 
@@ -180,7 +220,7 @@ impl SymbolTable {
         println!("{}", "-".repeat(32));
         for reference in &self.references {
             println!(
-                "{:<6} {:<15} {:<8}",
+                "{:<6} {:<15.15} {:<8}",
                 reference.symbol().0,
                 reference.name(),
                 reference.scope().0
@@ -322,5 +362,56 @@ mod tests {
             .collect();
 
         assert_eq!(referenced, vec!["variableName".to_string()]);
+    }
+
+    #[test]
+    fn it_records_a_single_reference_and_marks_the_symbol_as_referenced() {
+        let mut st = SymbolTable::new();
+
+        let symbol = st.declare_value(
+            "variableName".to_string(),
+            SymbolKind::ValueVar,
+            Span::dummy(),
+        );
+
+        st.record_reference("variableName", symbol);
+
+        assert!(st.symbols[symbol.0].is_referenced());
+        assert_eq!(st.references.len(), 1);
+        assert_eq!(st.references[0].name(), "variableName");
+        assert_eq!(st.references[0].symbol().0, symbol.0);
+        assert_eq!(st.references[0].scope().0, st.current_scope.0);
+    }
+
+    #[test]
+    fn it_marks_every_symbol_of_a_deeply_nested_path_as_referenced() {
+        let mut st = SymbolTable::new();
+
+        let object_symbol =
+            st.declare_value("obj".to_string(), SymbolKind::ValueVar, Span::dummy());
+        let object_scope = st.enter_scope(ScopeKind::Object);
+        st.symbols[object_symbol.0].set_child_scope(object_scope);
+
+        let field_symbol =
+            st.declare_value("field1".to_string(), SymbolKind::ObjIdent, Span::dummy());
+        let field_scope = st.enter_scope(ScopeKind::Object);
+        st.symbols[field_symbol.0].set_child_scope(field_scope);
+
+        let nested_symbol =
+            st.declare_value("nested".to_string(), SymbolKind::ObjIdent, Span::dummy());
+
+        st.leave_scope();
+        st.leave_scope();
+
+        let path = vec![
+            "obj".to_string(),
+            "field1".to_string(),
+            "nested".to_string(),
+        ];
+
+        assert!(st.add_nested_reference(&path).is_ok());
+        assert!(st.symbols[object_symbol.0].is_referenced());
+        assert!(st.symbols[field_symbol.0].is_referenced());
+        assert!(st.symbols[nested_symbol.0].is_referenced());
     }
 }

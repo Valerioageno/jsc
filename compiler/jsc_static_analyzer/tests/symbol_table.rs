@@ -47,3 +47,31 @@ fn it_marks_the_variable_passed_as_argument_as_referenced() {
 
     assert!(x.is_referenced());
 }
+
+#[test]
+fn it_marks_the_object_and_the_field_accessed_through_a_member_expression_as_referenced() {
+    let artifacts =
+        utils::analyze("const x = {a: 10, b: 20}; console.log(x.a);").expect("Failed to analyze");
+
+    let x = artifacts
+        .symbol_table
+        .symbols_where(|s| s.name() == "x")
+        .next()
+        .expect("symbol `x` should be declared");
+
+    let a = artifacts
+        .symbol_table
+        .symbols_where(|s| s.name() == "a")
+        .next()
+        .expect("symbol `a` should be declared");
+
+    let b = artifacts
+        .symbol_table
+        .symbols_where(|s| s.name() == "b")
+        .next()
+        .expect("symbol `b` should be declared");
+
+    assert!(x.is_referenced());
+    assert!(a.is_referenced());
+    assert!(!b.is_referenced());
+}

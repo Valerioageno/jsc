@@ -2,6 +2,7 @@ use jsc_ast::swc::ast::CallExpr;
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::{ScopeKind, SymbolKind};
 
+use crate::object_analysis::collect_member_path;
 use crate::static_analyzer::StaticAnalyzer;
 
 impl<'a> Visit for StaticAnalyzer<'a> {
@@ -53,8 +54,67 @@ impl<'a> Visit for StaticAnalyzer<'a> {
             jsc_ast::swc::ast::Expr::Ident(ident) => self.visit_ident(ident),
             jsc_ast::swc::ast::Expr::Assign(_) => {}
             jsc_ast::swc::ast::Expr::Call(call_expr) => self.visit_call_expr(call_expr),
+            jsc_ast::swc::ast::Expr::Member(member_expr) => self.visit_member_expr(member_expr),
+            jsc_ast::swc::ast::Expr::Object(object_lit) => self.visit_object_lit(object_lit),
             _ => {}
         }
+    }
+
+    fn visit_member_expr(&mut self, node: &jsc_ast::swc::ast::MemberExpr) {
+        let mut path: Vec<String> = Vec::new();
+
+        collect_member_path(node, &mut path);
+
+        if self.symbol_table.add_nested_reference(&path).is_err() {
+            self.error(
+                node.span,
+                &format!("Property \"{}\" not found", path.join(".")),
+            );
+        }
+    }
+
+    fn visit_object_lit(&mut self, node: &jsc_ast::swc::ast::ObjectLit) {
+        self.visit_object_lit_with_owner(node, None);
+    }
+
+    fn visit_prop_or_spread(&mut self, node: &jsc_ast::swc::ast::PropOrSpread) {
+        match node {
+            jsc_ast::swc::ast::PropOrSpread::Spread(_) => {}
+            jsc_ast::swc::ast::PropOrSpread::Prop(prop) => self.visit_prop(prop),
+        }
+    }
+
+    fn visit_prop(&mut self, node: &jsc_ast::swc::ast::Prop) {
+        match node {
+            jsc_ast::swc::ast::Prop::KeyValue(key_value_prop) => {
+                self.visit_key_value_prop(key_value_prop)
+            }
+            jsc_ast::swc::ast::Prop::Shorthand(_) => {}
+            _ => {}
+        }
+    }
+
+    fn visit_key_value_prop(&mut self, node: &jsc_ast::swc::ast::KeyValueProp) {
+        let key_symbol = match &node.key {
+            jsc_ast::swc::ast::PropName::Ident(key) => Some(self.symbol_table.declare_value(
+                key.sym.to_string(),
+                SymbolKind::ObjIdent,
+                key.span,
+            )),
+            _ => None,
+        };
+
+        match &*node.value {
+            jsc_ast::swc::ast::Expr::Object(obj_lit) => {
+                self.visit_object_lit_with_owner(obj_lit, key_symbol)
+            }
+            _ => self.visit_expr(&node.value),
+        }
+    }
+
+    fn visit_ident_name(&mut self, node: &jsc_ast::swc::ast::IdentName) {
+        self.symbol_table
+            .declare_value(node.sym.to_string(), SymbolKind::ObjIdent, node.span);
     }
 
     fn visit_call_expr(&mut self, node: &CallExpr) {
@@ -87,16 +147,21 @@ impl<'a> Visit for StaticAnalyzer<'a> {
 
     fn visit_var_decl(&mut self, node: &jsc_ast::swc::ast::VarDecl) {
         for declaration in &node.decls {
-            if let Some(name) = declaration.name.as_ident() {
+            let owner = declaration.name.as_ident().map(|name| {
                 self.symbol_table.declare_value(
                     name.sym.to_string(),
                     SymbolKind::ValueVar,
                     declaration.span,
-                );
-            }
+                )
+            });
 
             if let Some(expr) = &declaration.init {
-                self.visit_expr(expr);
+                match &**expr {
+                    jsc_ast::swc::ast::Expr::Object(obj_lit) => {
+                        self.visit_object_lit_with_owner(obj_lit, owner)
+                    }
+                    _ => self.visit_expr(expr),
+                }
             }
         }
     }
