@@ -10,6 +10,8 @@ pub struct StaticAnalyzer<'a> {
     handler: &'a Handler,
     pub(crate) symbol_table: SymbolTable,
     has_error: bool,
+    /// The name of the currently analyzed source module
+    current_module: String,
 }
 
 pub struct StaticAnalysisArtifacts {
@@ -29,6 +31,7 @@ impl<'a> StaticAnalyzer<'a> {
             handler,
             symbol_table: SymbolTable::new(),
             has_error: false,
+            current_module: String::new(),
         }
     }
 
@@ -43,7 +46,7 @@ impl<'a> StaticAnalyzer<'a> {
 
         for symbol in self.symbol_table.symbols_where(|sym| {
             !sym.is_referenced()
-                && self.symbol_table.get_scope_by_id(sym.scope()).kind() != ScopeKind::PreludeModule
+                && self.symbol_table.scope(sym.scope()).kind() != ScopeKind::PreludeModule
         }) {
             self.warn(
                 symbol.span(),

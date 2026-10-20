@@ -3,7 +3,10 @@ use std::env;
 
 use jsc_ast::parser::{ParseError, Parser};
 use jsc_ast::swc::ast::{Module as AstModule, ModuleDecl, ModuleItem};
-use jsc_ast::swc::common::{SourceMap, errors::Handler, sync::Lrc};
+use jsc_ast::swc::common::{GLOBALS, Globals};
+use jsc_ast::swc::common::{SourceMap, errors::Handler, hygiene::Mark, sync::Lrc};
+use jsc_ast::swc::transform_base::resolver;
+use jsc_ast::swc::visit::VisitMutWith;
 
 const PRELUDE_MODULES: [(&str, &str); 3] = [
     (
@@ -47,6 +50,10 @@ impl JsModule {
     /// Get the module's ast.
     pub fn ast(&self) -> &AstModule {
         &self.ast
+    }
+
+    pub fn ast_mut(&mut self) -> &mut AstModule {
+        &mut self.ast
     }
 }
 
@@ -106,7 +113,32 @@ impl<'a> ModuleGraph<'a> {
         mg.build()?;
         mg.add_prelude_modules()?;
 
+        let globals = Globals::new();
+
+        mg.resolve_all_modules(&globals);
+
         Ok(mg)
+    }
+
+    /// Mark every module so that context is different preventing
+    /// allowing the SymbolTable to rely on the `Ident::to_id` to
+    /// find a symbol in the program.
+    ///
+    /// Otherwise two `const x = 10` defined in two different modules
+    /// would be indistinguishable
+    fn resolve_all_modules(&mut self, globals: &Globals) {
+        GLOBALS.set(globals, || {
+            for module in self.imports.values_mut() {
+                let Module::Js(js_module) = module;
+                let unresolved_mark = Mark::new();
+                let top_level_mark = Mark::new();
+                js_module.ast_mut().visit_mut_with(&mut resolver(
+                    unresolved_mark,
+                    top_level_mark,
+                    true,
+                ));
+            }
+        })
     }
 
     fn build(&mut self) -> Result<(), ModuleGraphError> {
@@ -149,7 +181,7 @@ impl<'a> ModuleGraph<'a> {
                     // TODO: Handle packages imports
                     let absolute_path = env::current_dir()
                         .expect("Failed to get current directory")
-                        .join(import.src.value.as_str());
+                        .join(import.src.value.to_string_lossy().to_string());
 
                     // TODO: handle typescript imports
                     let url_string = format!("file://{}.js", absolute_path.to_string_lossy());

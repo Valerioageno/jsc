@@ -3,6 +3,7 @@ use jsc_ast::swc::common::errors::Handler;
 use jsc_ast::swc::common::{SourceMap, sync::Lrc};
 use jsc_ast::visit::AstVisitor;
 use jsc_graph::{ModuleGraph, ModuleGraphError};
+use jsc_ir::IrBuilder;
 use jsc_llvm_codegen::codegen::CodeGen;
 use jsc_llvm_codegen::memory_buffer::MemoryBuffer;
 use jsc_llvm_codegen::module::Module;
@@ -148,7 +149,7 @@ impl Compiler {
         let StaticAnalysisArtifacts { symbol_table } =
             StaticAnalyzer::new(&program, source_map.clone(), &handler).analyze()?;
 
-        symbol_table.dump();
+        let ir = IrBuilder::new(&program, &symbol_table).build();
 
         init_targets();
 
@@ -156,6 +157,7 @@ impl Compiler {
         let mut codegen = CodeGen::new(&llvm_module);
 
         codegen.visit_program(&program);
+        codegen.dump_module();
 
         let mut buffer = MemoryBuffer::default();
         let target_machine = TargetMachine::new(

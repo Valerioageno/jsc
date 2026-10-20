@@ -1,4 +1,5 @@
 use jsc_ast::swc::ast::CallExpr;
+use jsc_ast::swc::transform_base::rename::RenamedVariable;
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::{ScopeKind, SymbolKind};
 
@@ -100,6 +101,7 @@ impl<'a> Visit for StaticAnalyzer<'a> {
                 key.sym.to_string(),
                 SymbolKind::ObjIdent,
                 key.span,
+                key.sym.to_id(),
             )),
             _ => None,
         };
@@ -113,8 +115,12 @@ impl<'a> Visit for StaticAnalyzer<'a> {
     }
 
     fn visit_ident_name(&mut self, node: &jsc_ast::swc::ast::IdentName) {
-        self.symbol_table
-            .declare_value(node.sym.to_string(), SymbolKind::ObjIdent, node.span);
+        self.symbol_table.declare_value(
+            node.sym.to_string(),
+            SymbolKind::ObjIdent,
+            node.span,
+            node.sym.to_id(),
+        );
     }
 
     fn visit_call_expr(&mut self, node: &CallExpr) {
@@ -152,6 +158,7 @@ impl<'a> Visit for StaticAnalyzer<'a> {
                     name.sym.to_string(),
                     SymbolKind::ValueVar,
                     declaration.span,
+                    name.to_id(),
                 )
             });
 
@@ -170,8 +177,12 @@ impl<'a> Visit for StaticAnalyzer<'a> {
 
     fn visit_var_declarator(&mut self, node: &jsc_ast::swc::ast::VarDeclarator) {
         if let Some(name) = node.name.as_ident() {
-            self.symbol_table
-                .declare_value(name.to_string(), SymbolKind::ValueVar, node.span);
+            self.symbol_table.declare_value(
+                name.to_string(),
+                SymbolKind::ValueVar,
+                node.span,
+                name.to_id(),
+            );
         }
     }
 }

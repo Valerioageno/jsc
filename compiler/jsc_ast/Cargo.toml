@@ -4,7 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-swc_ecma_parser = {version = "21.0.1", features = ["typescript"]}
-swc_common = {version = "14.0.1", features = ["tty-emitter"]}
-swc_ecma_ast = "14.0.0"
-swc_ecma_visit = "14.0.0"
+swc_ecma_parser = {version = "46.1.1", features = ["typescript"]}
+swc_common = {version = "26.0.0", features = ["tty-emitter"]}
+swc_ecma_ast = "29.0.2"
+swc_ecma_visit = "29.0.0"
+swc_ecma_transforms_base = "50.0.2"

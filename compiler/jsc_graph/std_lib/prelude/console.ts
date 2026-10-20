@@ -4,5 +4,5 @@
 declare function console_log(...args: any[]): void;
 
 export function log(args: any[]): void {
-	console_log(...args);
+  console_log(...args);
 }

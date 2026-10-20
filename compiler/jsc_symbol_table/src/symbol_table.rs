@@ -1,4 +1,8 @@
+use std::collections::HashMap;
+
+use jsc_ast::swc::ast::Id;
 use jsc_ast::swc::common::Span;
+use jsc_ast::swc::transform_base::rename::RenamedVariable;
 
 use crate::reference::Reference;
 use crate::scope::{Scope, ScopeId, ScopeKind};
@@ -8,12 +12,22 @@ pub enum SymbolLookupError {
     CantFindSymbolInThisScope,
 }
 
+#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+pub struct AstId(String);
+
+impl From<Id> for AstId {
+    fn from(value: Id) -> Self {
+        Self(format!("{}{:?}", value.0, value.1))
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct SymbolTable {
     symbols: Vec<Symbol>,
     scopes: Vec<Scope>,
     references: Vec<Reference>,
     current_scope: ScopeId,
+    ast_map: HashMap<AstId, SymbolId>,
 }
 
 impl SymbolTable {
@@ -25,7 +39,13 @@ impl SymbolTable {
             scopes: scopes.clone(),
             references: Vec::new(),
             current_scope: ScopeId(scopes.len() - 1),
+            ast_map: HashMap::new(),
         }
+    }
+
+    pub fn get_symbol_by_ast_id(&self, id: Id) -> Option<Symbol> {
+        let symbol_id = self.ast_map.get(&id.to_id().into())?;
+        Some(self.symbols[symbol_id.0].clone())
     }
 
     pub fn set_child_scope(&mut self, symbol: SymbolId, scope: ScopeId) {
@@ -50,11 +70,17 @@ impl SymbolTable {
         }
     }
 
-    pub fn get_scope_by_id(&self, id: ScopeId) -> Scope {
+    pub fn scope(&self, id: ScopeId) -> Scope {
         self.scopes[id.0].clone()
     }
 
-    pub fn declare_value(&mut self, name: String, kind: SymbolKind, span: Span) -> SymbolId {
+    pub fn declare_value(
+        &mut self,
+        name: String,
+        kind: SymbolKind,
+        span: Span,
+        id: Id,
+    ) -> SymbolId {
         let symbol_id = SymbolId(self.symbols.len());
 
         self.symbols.push(Symbol::new(
@@ -68,6 +94,8 @@ impl SymbolTable {
         self.scopes[self.current_scope.0]
             .value_bindings
             .insert(name, symbol_id);
+
+        self.ast_map.insert(id.into(), symbol_id);
 
         symbol_id
     }
@@ -254,6 +282,7 @@ mod tests {
             "variableName".to_string(),
             SymbolKind::ValueVar,
             Span::dummy(),
+            Id::default(),
         );
 
         let new_ref = st.add_reference("variableName".to_string());
@@ -278,6 +307,7 @@ mod tests {
             "variableName".to_string(),
             SymbolKind::ValueVar,
             Span::dummy(),
+            Id::default(),
         );
 
         st.enter_scope(ScopeKind::Block);
@@ -295,6 +325,7 @@ mod tests {
             "variableName".to_string(),
             SymbolKind::ValueVar,
             Span::dummy(),
+            Id::default(),
         );
 
         st.enter_scope(ScopeKind::Block);
@@ -303,13 +334,14 @@ mod tests {
             "variableName".to_string(),
             SymbolKind::ValueFunction,
             Span::dummy(),
+            Id::default(),
         );
 
         let new_ref = st.add_reference("variableName".to_string());
 
         assert!(new_ref.is_ok());
 
-        let resolved_symbol = st.get_scope_by_id(st.current_scope).value_bindings["variableName"];
+        let resolved_symbol = st.scope(st.current_scope).value_bindings["variableName"];
 
         assert_eq!(resolved_symbol.0, inner_symbol.0);
     }
@@ -335,7 +367,7 @@ mod tests {
         let type_symbol =
             st.declare_type("TypeName".to_string(), SymbolKind::TsType, Span::dummy());
 
-        let scope = st.get_scope_by_id(st.current_scope);
+        let scope = st.scope(st.current_scope);
 
         assert_eq!(scope.type_bindings["TypeName"].0, type_symbol.0);
         assert!(!scope.value_bindings.contains_key("TypeName"));
@@ -350,6 +382,7 @@ mod tests {
             "variableName".to_string(),
             SymbolKind::ValueVar,
             Span::dummy(),
+            Id::default(),
         );
 
         assert_eq!(st.symbols_where(|symbol| symbol.is_referenced()).count(), 0);
@@ -372,6 +405,7 @@ mod tests {
             "variableName".to_string(),
             SymbolKind::ValueVar,
             Span::dummy(),
+            Id::default(),
         );
 
         st.record_reference("variableName", symbol);
@@ -387,18 +421,30 @@ mod tests {
     fn it_marks_every_symbol_of_a_deeply_nested_path_as_referenced() {
         let mut st = SymbolTable::new();
 
-        let object_symbol =
-            st.declare_value("obj".to_string(), SymbolKind::ValueVar, Span::dummy());
+        let object_symbol = st.declare_value(
+            "obj".to_string(),
+            SymbolKind::ValueVar,
+            Span::dummy(),
+            Id::default(),
+        );
         let object_scope = st.enter_scope(ScopeKind::Object);
         st.symbols[object_symbol.0].set_child_scope(object_scope);
 
-        let field_symbol =
-            st.declare_value("field1".to_string(), SymbolKind::ObjIdent, Span::dummy());
+        let field_symbol = st.declare_value(
+            "field1".to_string(),
+            SymbolKind::ObjIdent,
+            Span::dummy(),
+            Id::default(),
+        );
         let field_scope = st.enter_scope(ScopeKind::Object);
         st.symbols[field_symbol.0].set_child_scope(field_scope);
 
-        let nested_symbol =
-            st.declare_value("nested".to_string(), SymbolKind::ObjIdent, Span::dummy());
+        let nested_symbol = st.declare_value(
+            "nested".to_string(),
+            SymbolKind::ObjIdent,
+            Span::dummy(),
+            Id::default(),
+        );
 
         st.leave_scope();
         st.leave_scope();

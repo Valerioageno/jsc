@@ -290,7 +290,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
                 self.builder.pos_at_end(fn_body);
 
                 if let Some(body) = &fn_decl.function.body {
-                    self.visit_block_stmt(body);
+                    self.visit_stmts(&body.stmts);
                     let current_bb = self.builder.get_insert_block();
 
                     if !current_bb.has_terminator() {
@@ -353,7 +353,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         }
 
         if let Some(body) = &fn_expr.function.body {
-            self.visit_block_stmt(body);
+            self.visit_stmts(&body.stmts);
         }
 
         let current_bb = self.builder.get_insert_block();
@@ -882,7 +882,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
 
             let key_string = match &kv.key {
                 ast::PropName::Ident(id) => id.sym.to_string(),
-                ast::PropName::Str(s) => s.value.to_string(),
+                ast::PropName::Str(s) => s.value.to_string_lossy().to_string(),
                 _ => return Err("unsupported object key type".into()),
             };
 

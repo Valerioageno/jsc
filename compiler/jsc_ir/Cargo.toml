@@ -1,0 +1,11 @@
+[package]
+name = "jsc_ir"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+jsc_ast = { path = "../jsc_ast" }
+jsc_symbol_table = { path = "../jsc_symbol_table" }
+
+[dev-dependencies]
+jsc_static_analyzer = { path = "../jsc_static_analyzer" }
