@@ -1,6 +1,6 @@
 use std::fmt;
 
-use super::{Global, Module};
+use super::{Function, Global, Module};
 
 #[derive(Clone, Debug)]
 pub struct Ir {
@@ -11,6 +11,12 @@ impl Ir {
     pub fn append_global(&mut self, global: Global) {
         if let Some(module) = self.modules.last_mut() {
             module.globals.push(global);
+        }
+    }
+
+    pub fn append_function(&mut self, function: Function) {
+        if let Some(module) = self.modules.last_mut() {
+            module.functions.push(function);
         }
     }
 }

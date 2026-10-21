@@ -10,8 +10,6 @@ pub struct StaticAnalyzer<'a> {
     handler: &'a Handler,
     pub(crate) symbol_table: SymbolTable,
     has_error: bool,
-    /// The name of the currently analyzed source module
-    current_module: String,
 }
 
 pub struct StaticAnalysisArtifacts {
@@ -31,7 +29,6 @@ impl<'a> StaticAnalyzer<'a> {
             handler,
             symbol_table: SymbolTable::new(),
             has_error: false,
-            current_module: String::new(),
         }
     }
 

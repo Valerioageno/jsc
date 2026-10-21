@@ -12,7 +12,6 @@ impl Visit for IrBuilder<'_> {
             self.visit_module_item(module_item);
         }
     }
-
     fn visit_module_item(&mut self, node: &jsc_ast::swc::ast::ModuleItem) {
         match node {
             jsc_ast::swc::ast::ModuleItem::ModuleDecl(_) => {}
@@ -32,7 +31,20 @@ impl Visit for IrBuilder<'_> {
         match node {
             jsc_ast::swc::ast::Decl::Var(var_decl) => self.visit_var_decl(var_decl),
             jsc_ast::swc::ast::Decl::Class(_) => {}
+            jsc_ast::swc::ast::Decl::Fn(fn_decl) => self.visit_fn_decl(fn_decl),
             _ => {}
+        }
+    }
+
+    fn visit_fn_decl(&mut self, node: &jsc_ast::swc::ast::FnDecl) {
+        if node.declare {
+            let symbol = self
+                .symbol_table
+                .get_symbol_by_ast_id(node.ident.sym.to_id());
+
+            if let Some(sym) = symbol {
+                self.append_function((sym.name(), node).into());
+            }
         }
     }
 
@@ -46,7 +58,7 @@ impl Visit for IrBuilder<'_> {
             if let Some(Some(sym)) = symbol
                 && let Some(expr) = declaration.init.clone()
             {
-                let value = self.lower_expr(&expr);
+                let value = Self::lower_expr(&expr);
 
                 if let LoweredExpr::Number(num) = value {
                     let global = Global::new(sym.name().to_string(), num);

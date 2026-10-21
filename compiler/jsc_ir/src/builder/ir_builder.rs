@@ -2,7 +2,7 @@ use jsc_ast::Program;
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::SymbolTable;
 
-use crate::{Global, Ir};
+use crate::{Function, Global, Ir};
 
 pub struct IrBuilder<'a> {
     ast: &'a Program,
@@ -25,6 +25,10 @@ impl<'a> IrBuilder<'a> {
         }
 
         self.ir.clone()
+    }
+
+    pub(crate) fn append_function(&mut self, function: Function) {
+        self.ir.append_function(function);
     }
 
     pub(crate) fn append_global(&mut self, global: Global) {

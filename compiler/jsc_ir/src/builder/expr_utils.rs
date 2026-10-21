@@ -6,15 +6,15 @@ pub enum LoweredExpr {
 }
 
 impl IrBuilder<'_> {
-    pub(crate) fn lower_expr(&mut self, expr: &jsc_ast::swc::ast::Expr) -> LoweredExpr {
+    pub(crate) fn lower_expr(expr: &jsc_ast::swc::ast::Expr) -> LoweredExpr {
         match expr {
             jsc_ast::swc::ast::Expr::Lit(jsc_ast::swc::ast::Lit::Num(number)) => {
                 LoweredExpr::Number(number.value)
             }
-            jsc_ast::swc::ast::Expr::Paren(paren) => self.lower_expr(&paren.expr),
+            jsc_ast::swc::ast::Expr::Paren(paren) => Self::lower_expr(&paren.expr),
             jsc_ast::swc::ast::Expr::Bin(binary) => match (
-                self.lower_expr(&binary.left),
-                self.lower_expr(&binary.right),
+                Self::lower_expr(&binary.left),
+                Self::lower_expr(&binary.right),
             ) {
                 (LoweredExpr::Number(left), LoweredExpr::Number(right)) => match binary.op {
                     jsc_ast::swc::ast::BinaryOp::Add => LoweredExpr::Number(left + right),

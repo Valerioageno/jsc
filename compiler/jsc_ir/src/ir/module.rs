@@ -14,7 +14,7 @@ pub struct Module {
     /// They are init to `0.00` and the first instructions of the `main` function
     /// is to fill them with the right value
     pub globals: Vec<Global>,
-    functions: Vec<Function>,
+    pub functions: Vec<Function>,
 }
 
 impl Module {
@@ -34,6 +34,11 @@ impl fmt::Display for Module {
         writeln!(f, "globals:")?;
         for global in &self.globals {
             writeln!(f, "  {global}")?;
+        }
+
+        writeln!(f, "functions:")?;
+        for function in &self.functions {
+            writeln!(f, "  {function}")?;
         }
         write!(f, "")
     }

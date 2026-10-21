@@ -146,9 +146,19 @@ impl<'a> Visit for StaticAnalyzer<'a> {
     fn visit_decl(&mut self, node: &jsc_ast::swc::ast::Decl) {
         match node {
             jsc_ast::swc::ast::Decl::Var(var_decl) => self.visit_var_decl(var_decl),
+            jsc_ast::swc::ast::Decl::Fn(fn_decl) => self.visit_fn_decl(fn_decl),
             jsc_ast::swc::ast::Decl::Class(_) => {}
             _ => {}
         }
+    }
+
+    fn visit_fn_decl(&mut self, node: &jsc_ast::swc::ast::FnDecl) {
+        self.symbol_table.declare_value(
+            node.ident.sym.to_string(),
+            SymbolKind::ValueFunction,
+            node.ident.span,
+            node.ident.to_id(),
+        );
     }
 
     fn visit_var_decl(&mut self, node: &jsc_ast::swc::ast::VarDecl) {

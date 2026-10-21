@@ -149,7 +149,7 @@ impl Compiler {
         let StaticAnalysisArtifacts { symbol_table } =
             StaticAnalyzer::new(&program, source_map.clone(), &handler).analyze()?;
 
-        let ir = IrBuilder::new(&program, &symbol_table).build();
+        let _ = IrBuilder::new(&program, &symbol_table).build();
 
         init_targets();
 
