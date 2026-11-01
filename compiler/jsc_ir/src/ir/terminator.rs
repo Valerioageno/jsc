@@ -1,10 +1,14 @@
 use std::fmt;
 
-#[derive(Default, Clone, Debug)]
-pub struct Terminator {}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Terminator {
+    ReturnVoid,
+}
 
 impl fmt::Display for Terminator {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("unreachable")
+        match self {
+            Self::ReturnVoid => write!(f, "return void"),
+        }
     }
 }

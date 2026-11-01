@@ -1,10 +1,7 @@
-use std::fmt;
+use la_arena::Idx;
 
-#[derive(Default, Clone, Debug)]
-pub struct BasicBlockId(String);
+use crate::{BasicBlock, Function, Global};
 
-impl fmt::Display for BasicBlockId {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
+pub type BlockId = Idx<BasicBlock>;
+pub type FuncId = Idx<Function>;
+pub type GlobalId = Idx<Global>;

@@ -25,7 +25,7 @@ impl fmt::Display for SymbolKind {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SymbolId(pub usize);
 
 #[derive(Debug, Clone)]

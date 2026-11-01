@@ -1,23 +1,19 @@
 use std::fmt;
 
-use super::{Function, Global, Module};
+use crate::Module;
 
+/// The IR entry point.
 #[derive(Clone, Debug)]
 pub struct Ir {
-    modules: Vec<Module>,
+    /// For now only 1 module is supported
+    pub modules: Vec<Module>,
 }
 
 impl Ir {
-    pub fn append_global(&mut self, global: Global) {
-        if let Some(module) = self.modules.last_mut() {
-            module.globals.push(global);
-        }
-    }
-
-    pub fn append_function(&mut self, function: Function) {
-        if let Some(module) = self.modules.last_mut() {
-            module.functions.push(function);
-        }
+    pub fn current_module_mut(&mut self) -> &mut Module {
+        self.modules
+            .last_mut()
+            .expect("the IR always contains at least one module")
     }
 }
 

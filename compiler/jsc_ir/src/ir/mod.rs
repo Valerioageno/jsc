@@ -1,20 +1,23 @@
 mod basic_block;
+mod display;
 mod function;
 mod global;
 mod ids;
 mod instruction;
-mod js_type;
 mod module;
+mod operand;
 mod program;
 mod terminator;
-pub mod visit;
+mod ty;
 
 pub use basic_block::BasicBlock;
+pub use display::ModuleDisplay;
 pub use function::Function;
 pub use global::Global;
-pub use ids::BasicBlockId;
+pub use ids::{BlockId, FuncId, GlobalId};
 pub use instruction::Instruction;
-pub use js_type::JsType;
 pub use module::Module;
+pub use operand::Operand;
 pub use program::Ir;
 pub use terminator::Terminator;
+pub use ty::Ty;

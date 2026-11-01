@@ -124,6 +124,15 @@ impl<'a> Visit for StaticAnalyzer<'a> {
     }
 
     fn visit_call_expr(&mut self, node: &CallExpr) {
+        match &node.callee {
+            jsc_ast::swc::ast::Callee::Expr(expr) => {
+                if let Some(ident) = expr.clone().ident() {
+                    let _ = self.symbol_table.add_reference(ident.sym.to_string());
+                }
+            }
+            jsc_ast::swc::ast::Callee::Super(_) => {}
+            _ => {}
+        }
         for arg in &node.args {
             self.visit_expr_or_spread(arg);
         }
