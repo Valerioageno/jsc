@@ -707,6 +707,8 @@ name = "jsc_llvm_codegen"
 version = "0.1.0"
 dependencies = [
  "jsc_ast",
+ "jsc_ir",
+ "jsc_static_analyzer",
  "libc",
  "llvm-sys",
 ]
