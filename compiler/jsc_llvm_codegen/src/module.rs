@@ -189,6 +189,24 @@ impl<'llvm> Module {
         }
     }
 
+    pub fn v2_create_fn_types(
+        &'llvm self,
+        ret_type: Type<'llvm>,
+        args: Vec<Type<'llvm>>,
+    ) -> Type<'llvm> {
+        let mut llvm_args: Vec<*mut llvm_sys::LLVMType> =
+            args.iter().map(|ty| ty.value_ref()).collect();
+
+        unsafe {
+            Type::new(LLVMFunctionType(
+                ret_type.value_ref(),
+                llvm_args.as_mut_ptr(),
+                args.len() as u32,
+                0,
+            ))
+        }
+    }
+
     /// Set the target triple for the module.
     ///
     /// Setting the target in the module allows the LLD and the GC passes

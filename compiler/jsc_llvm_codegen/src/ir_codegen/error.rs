@@ -2,6 +2,9 @@ use std::ffi::NulError;
 
 pub enum ModuleCodegenCompileErr {
     CStringNulError,
+    LLVMFunctionNotFound(String),
+    LLVMGlobalNotFound(String),
+    BasicBlockMissingTerminator(String),
 }
 
 impl From<NulError> for ModuleCodegenCompileErr {

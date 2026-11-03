@@ -6,6 +6,7 @@ mod type_;
 mod value;
 
 pub use ir_codegen::codegen::IrCodegen;
+pub use ir_codegen::error::CompilationResult;
 pub mod codegen;
 pub mod memory_buffer;
 pub mod module;

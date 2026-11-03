@@ -53,6 +53,13 @@ impl<'llvm> Builder<'llvm> {
         Value::new(value_ref)
     }
 
+    pub fn v2_load(&self, ty: Type, ptr: Value<'llvm>, name: &CStr) -> Value<'llvm> {
+        let value_ref =
+            unsafe { LLVMBuildLoad2(self.builder, ty.value_ref(), ptr.value_ref(), name.as_ptr()) };
+
+        Value::new(value_ref)
+    }
+
     pub fn global_string_ptr(&self, s: &CStr) -> Value<'llvm> {
         unsafe {
             let v =
@@ -271,6 +278,29 @@ impl<'llvm> Builder<'llvm> {
         fn_value: FnValue<'llvm>,
         args: &mut [LLVMValueRef],
     ) -> Value<'llvm> {
+        unsafe {
+            Value::new(LLVMBuildCall2(
+                self.value_ref(),
+                fn_type.value_ref(),
+                fn_value.value_ref(),
+                args.as_mut_ptr(),
+                args.len() as u32,
+                name.as_ptr(),
+            ))
+        }
+    }
+
+    pub fn v2_fn_call(
+        &self,
+        // The name of the returned value on the stack. Should be and empty string if the return type
+        // of the function is `void`.
+        name: &CStr,
+        fn_type: Type<'llvm>,
+        fn_value: FnValue<'llvm>,
+        args: Vec<Value<'llvm>>,
+    ) -> Value<'llvm> {
+        let mut args: Vec<LLVMValueRef> = args.iter().map(|value| value.value_ref()).collect();
+
         unsafe {
             Value::new(LLVMBuildCall2(
                 self.value_ref(),

@@ -23,7 +23,7 @@ impl<'ir> IrCodegen<'ir> {
         for module in &self.ir.modules {
             let llvm_module = Module::new();
 
-            ModuleCodegen::new(&llvm_module).compile(module)?;
+            ModuleCodegen::new(&llvm_module, module).compile()?;
 
             self.modules.push(llvm_module);
         }
