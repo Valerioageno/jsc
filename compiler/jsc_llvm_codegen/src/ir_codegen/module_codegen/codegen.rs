@@ -1,6 +1,6 @@
 use std::ffi::CString;
 
-use jsc_ir::{BasicBlock, Function, Global, Instruction, Module as IrModule, Operand, Terminator};
+use jsc_ir::{BasicBlock, Function, Global, Instruction, Module as IrModule, Terminator};
 
 use crate::builder::Builder;
 use crate::fn_value::FnValue;
@@ -9,7 +9,6 @@ use crate::module::Module;
 use crate::type_::Type;
 
 use crate::CompilationResult;
-use crate::value::Value;
 
 pub struct ModuleCodegen<'llvm> {
     module: &'llvm Module,
@@ -31,6 +30,14 @@ impl<'llvm> ModuleCodegen<'llvm> {
         self.ir_module
     }
 
+    pub(crate) fn llvm_module(&self) -> &'llvm Module {
+        self.module
+    }
+
+    pub(crate) fn builder(&self) -> &Builder<'llvm> {
+        &self.builder
+    }
+
     pub fn compile(&self) -> CompilationResult {
         for (_, global) in self.ir_module.globals().iter() {
             self.build_global(global)?;
@@ -43,10 +50,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
     }
 
     fn build_global(&self, global: &Global) -> CompilationResult {
-        let value_type = match &global.value_type() {
-            jsc_ir::Ty::F64 => self.module.type_f64(),
-            jsc_ir::Ty::Void => self.module.type_void(),
-        };
+        let value_type = self.convert_type_into_llvm_type(&global.value_type());
 
         let initializer = match &global.value_type() {
             jsc_ir::Ty::F64 => &value_type.const_f64(global.value()),
@@ -65,17 +69,12 @@ impl<'llvm> ModuleCodegen<'llvm> {
     fn build_function(&self, function: &Function) -> CompilationResult {
         let fn_name = CString::new(function.name())?;
 
-        let ret_type = match function.return_type() {
-            jsc_ir::Ty::F64 => self.module.type_f64(),
-            jsc_ir::Ty::Void => self.module.type_void(),
-        };
+        let ret_type = self.convert_type_into_llvm_type(&function.return_type());
+
         let param_types: Vec<Type> = function
             .parameters()
             .iter()
-            .map(|(_, ty)| match ty {
-                jsc_ir::Ty::F64 => self.module.type_f64(),
-                jsc_ir::Ty::Void => self.module.type_void(),
-            })
+            .map(|(_, ty)| self.convert_type_into_llvm_type(ty))
             .collect();
 
         let fn_type = self.module.v2_create_fn_types(ret_type, param_types);
@@ -122,61 +121,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
 
     fn build_instruction(&self, instruction: &Instruction) -> CompilationResult {
         match instruction {
-            Instruction::Call { callee, args } => {
-                let function = self.get_fn_by_id(callee);
-
-                let fn_name = CString::new(function.name())?;
-                let ret_type = match function.return_type() {
-                    jsc_ir::Ty::F64 => self.module.type_f64(),
-                    jsc_ir::Ty::Void => self.module.type_void(),
-                };
-                let param_types: Vec<Type> = function
-                    .parameters()
-                    .iter()
-                    .map(|(_, ty)| match ty {
-                        jsc_ir::Ty::F64 => self.module.type_f64(),
-                        jsc_ir::Ty::Void => self.module.type_void(),
-                    })
-                    .collect();
-
-                let fn_type = self.module.v2_create_fn_types(ret_type, param_types);
-
-                let llvm_function = self
-                    .module
-                    .get_named_function(fn_name.as_c_str())
-                    .ok_or_else(|| {
-                        ModuleCodegenCompileErr::LLVMFunctionNotFound(
-                            fn_name.to_string_lossy().to_string(),
-                        )
-                    })?;
-
-                let mut llvm_args: Vec<Value> = Vec::new();
-                for arg in args {
-                    match arg {
-                        Operand::Global(id) => {
-                            let global = self.get_global_by_id(id);
-                            let global_name = CString::new(global.name())?;
-                            let llvm_global =
-                                self.module.get_named_global(&global_name).ok_or_else(|| {
-                                    ModuleCodegenCompileErr::LLVMGlobalNotFound(
-                                        global_name.to_string_lossy().to_string(),
-                                    )
-                                })?;
-
-                            let global_type = match global.value_type() {
-                                jsc_ir::Ty::F64 => self.module.type_f64(),
-                                jsc_ir::Ty::Void => self.module.type_void(),
-                            };
-
-                            // Leaving the name empty let LLVM picking the name on our behalf
-                            llvm_args.push(self.builder.v2_load(global_type, llvm_global, c""));
-                        }
-                    }
-                }
-
-                self.builder
-                    .v2_fn_call(c"", fn_type, llvm_function, llvm_args);
-            }
+            Instruction::Call { callee, args } => self.build_fn_call_instruction(callee, args)?,
         }
         Ok(())
     }
