@@ -5,7 +5,9 @@ use jsc_ast::swc::ast::{ModuleItem, Stmt};
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::{SymbolId, SymbolTable};
 
-use crate::{BlockId, FuncId, Function, Global, GlobalId, Instruction, Ir, Terminator, Ty};
+use crate::{
+    BlockId, FuncId, Function, Global, GlobalId, Instruction, Ir, Local, LocalId, Terminator, Ty,
+};
 
 fn node_is_declaration(item: &ModuleItem) -> bool {
     matches!(item, ModuleItem::Stmt(Stmt::Decl(_)))
@@ -28,6 +30,7 @@ pub struct IrBuilder<'a> {
     pub(crate) symbol_table: &'a SymbolTable,
     pub(crate) functions: HashMap<SymbolId, FuncId>,
     pub(crate) globals: HashMap<SymbolId, GlobalId>,
+    pub(crate) locals: HashMap<SymbolId, LocalId>,
     ir: Ir,
     cursor: Option<Cursor>,
 }
@@ -39,6 +42,7 @@ impl<'a> IrBuilder<'a> {
             symbol_table,
             functions: HashMap::new(),
             globals: HashMap::new(),
+            locals: HashMap::new(),
             ir: Ir::default(),
             cursor: None,
         }
@@ -66,6 +70,13 @@ impl<'a> IrBuilder<'a> {
         self.terminate(Terminator::ReturnVoid);
 
         self.ir.clone()
+    }
+
+    pub(crate) fn create_local(&mut self, name: String, ty: Ty) -> LocalId {
+        let function = self.positioned_cursor().function;
+        self.ir
+            .current_module_mut()
+            .add_local(Local::new(function, name, ty))
     }
 
     pub(crate) fn create_function(&mut self, function: Function) -> FuncId {

@@ -24,3 +24,37 @@ fn it_generates_a_basic_program() {
         "#,
     );
 }
+
+#[test]
+fn it_generates_local_variables() {
+    utils::assert_js_llvm_ir(
+        r#"
+        declare function externalFn(a: number);
+
+        function myFunction() {
+            const a = 10
+            externalFn(a)
+        }
+
+        myFunction()
+        "#,
+        r#"
+        declare void @externalFn(double)
+
+        define void @myFunction() {
+        entry:
+            %a = alloca double, align 8
+            store double 1.000000e+01, ptr %a, align 8
+            %0 = load double, ptr %a, align 8
+            call void @externalFn(double %0)
+            ret void
+        }
+
+        define void @main() {
+        entry:
+          call void @myFunction()
+          ret void
+        }
+        "#,
+    );
+}

@@ -2,7 +2,7 @@ use jsc_ast::swc::transform_base::rename::RenamedVariable;
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::ScopeKind;
 
-use crate::{Global, IrBuilder, Ty};
+use crate::{Global, Instruction, IrBuilder, Terminator, Ty};
 
 use super::lowering::LoweredExpr;
 
@@ -11,6 +11,12 @@ impl Visit for IrBuilder<'_> {
         match node {
             jsc_ast::swc::ast::ModuleItem::ModuleDecl(_) => {}
             jsc_ast::swc::ast::ModuleItem::Stmt(stmt) => self.visit_stmt(stmt),
+        }
+    }
+
+    fn visit_stmts(&mut self, node: &[jsc_ast::swc::ast::Stmt]) {
+        for stmt in node {
+            self.visit_stmt(stmt);
         }
     }
 
@@ -50,18 +56,41 @@ impl Visit for IrBuilder<'_> {
     }
 
     fn visit_fn_decl(&mut self, node: &jsc_ast::swc::ast::FnDecl) {
-        if node.declare {
-            let symbol = self
-                .symbol_table
-                .get_symbol_by_ast_id(node.ident.sym.to_id());
+        let symbol = self
+            .symbol_table
+            .get_symbol_by_ast_id(node.ident.sym.to_id());
 
-            if let Some(sym) = symbol
-                && sym.is_referenced()
-            {
+        if let Some(sym) = symbol
+            && sym.is_referenced()
+        {
+            if node.declare {
                 let function = self.create_function((sym.name(), node).into());
                 self.functions.insert(sym.id(), function);
+            } else {
+                let function = self.create_function((sym.name(), node).into());
+                let block = self.create_block(function, "entry");
+                self.position_at_end(function, block);
+
+                self.functions.insert(sym.id(), function);
+
+                self.visit_function(&node.function);
+
+                self.terminate(Terminator::ReturnVoid);
+
+                // Prevent locals clashes across different functions
+                self.locals.clear();
             }
         }
+    }
+
+    fn visit_function(&mut self, node: &jsc_ast::swc::ast::Function) {
+        if let Some(body) = &node.body {
+            self.visit_function_body(body);
+        }
+    }
+
+    fn visit_function_body(&mut self, node: &jsc_ast::swc::ast::FunctionBody) {
+        self.visit_stmts(&node.stmts);
     }
 
     fn visit_var_decl(&mut self, node: &jsc_ast::swc::ast::VarDecl) {
@@ -86,7 +115,11 @@ impl Visit for IrBuilder<'_> {
                         }
                         ScopeKind::GlobalScope => {}
                         ScopeKind::PreludeModule => {}
-                        ScopeKind::Function => {}
+                        ScopeKind::Function => {
+                            let local = self.create_local(sym.name().to_string(), Ty::F64);
+                            self.locals.insert(sym.id(), local);
+                            self.append_instruction(Instruction::new_local_binding(local, num));
+                        }
                         _ => {}
                     }
                 }

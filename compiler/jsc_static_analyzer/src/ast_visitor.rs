@@ -38,6 +38,12 @@ impl<'a> Visit for StaticAnalyzer<'a> {
         }
     }
 
+    fn visit_stmts(&mut self, node: &[jsc_ast::swc::ast::Stmt]) {
+        for stmt in node {
+            self.visit_stmt(stmt);
+        }
+    }
+
     fn visit_stmt(&mut self, node: &jsc_ast::swc::ast::Stmt) {
         match node {
             jsc_ast::swc::ast::Stmt::Decl(decl) => self.visit_decl(decl),
@@ -168,6 +174,20 @@ impl<'a> Visit for StaticAnalyzer<'a> {
             node.ident.span,
             node.ident.to_id(),
         );
+
+        self.visit_function(&node.function);
+    }
+
+    fn visit_function(&mut self, node: &jsc_ast::swc::ast::Function) {
+        self.symbol_table.enter_scope(ScopeKind::Function);
+        if let Some(body) = &node.body {
+            self.visit_function_body(body);
+        }
+        self.symbol_table.leave_scope();
+    }
+
+    fn visit_function_body(&mut self, node: &jsc_ast::swc::ast::FunctionBody) {
+        self.visit_stmts(&node.stmts);
     }
 
     fn visit_var_decl(&mut self, node: &jsc_ast::swc::ast::VarDecl) {

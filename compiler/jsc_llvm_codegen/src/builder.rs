@@ -76,6 +76,17 @@ impl<'llvm> Builder<'llvm> {
         Value::new(value_ref)
     }
 
+    pub fn v2_allocate_and_store(
+        &self,
+        ty: Type,
+        value: Value<'llvm>,
+        name: &CStr,
+    ) -> Value<'llvm> {
+        let slot = self.alloca(ty, name);
+        unsafe { LLVMBuildStore(self.builder, value.value_ref(), slot.value_ref()) };
+        slot
+    }
+
     /// Compute the address of the element at `index` within the array pointed to by `ptr`.
     pub fn gep(
         &self,

@@ -1,15 +1,20 @@
 use std::fmt;
 
-use crate::{FuncId, Module, ModuleDisplay, Operand};
+use crate::{FuncId, LocalId, Module, ModuleDisplay, Operand};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Instruction {
     Call { callee: FuncId, args: Vec<Operand> },
+    LocalBinding { local: LocalId, value: f64 },
 }
 
 impl Instruction {
     pub fn display<'a>(&'a self, module: &'a Module) -> ModuleDisplay<'a, Self> {
         ModuleDisplay::new(self, module)
+    }
+
+    pub fn new_local_binding(local: LocalId, value: f64) -> Self {
+        Self::LocalBinding { local, value }
     }
 }
 
@@ -27,6 +32,10 @@ impl fmt::Display for ModuleDisplay<'_, Instruction> {
                     write!(f, "{}", arg.display(self.module()))?;
                 }
                 write!(f, "): {}", callee.return_type())
+            }
+            Instruction::LocalBinding { local, value } => {
+                let local = &self.module().locals()[*local];
+                writeln!(f, "local {}: {} = {:?}", local.name(), local.ty(), value)
             }
         }
     }

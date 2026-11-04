@@ -76,3 +76,35 @@ fn it_ignores_not_referenced_fn() {
         "#,
     );
 }
+
+#[test]
+fn it_build_local_variables() {
+    utils::assert_js_ir(
+        r#"
+        declare function externalFn(a: number);
+
+        function myFunction() {
+            const a = 10
+            externalFn(a)
+        }
+
+        myFunction()
+        "#,
+        r#"
+        module program
+
+        declare function externalFn(a: f64): void
+
+        define function myFunction(): void
+          block entry:
+            local a: f64 = 10.0
+            call function externalFn(local a): void
+            return void
+
+        define function main(): void
+          block entry:
+            call function myFunction(): void
+            return void
+        "#,
+    );
+}

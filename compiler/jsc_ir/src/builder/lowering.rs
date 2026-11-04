@@ -22,7 +22,11 @@ impl IrBuilder<'_> {
             .map(|arg| {
                 let ident = arg.expr.as_ident()?;
                 let symbol = self.symbol_table.get_symbol_by_ast_id(ident.sym.to_id())?;
-                self.globals.get(&symbol.id()).copied().map(Operand::Global)
+                self.locals
+                    .get(&symbol.id())
+                    .copied()
+                    .map(Operand::Local)
+                    .or_else(|| self.globals.get(&symbol.id()).copied().map(Operand::Global))
             })
             .collect::<Option<Vec<_>>>()?;
 

@@ -4,10 +4,10 @@ use crate::ir_codegen::error::ModuleCodegenCompileErr;
 use crate::ir_codegen::module_codegen::ModuleCodegen;
 use crate::type_::Type;
 use crate::value::Value;
-use jsc_ir::{FuncId, Operand};
+use jsc_ir::{FuncId, LocalId, Operand, Ty};
 use std::ffi::CString;
 
-impl ModuleCodegen<'_> {
+impl<'llvm> ModuleCodegen<'llvm> {
     pub(crate) fn build_fn_call_instruction(
         &self,
         callee: &FuncId,
@@ -53,11 +53,39 @@ impl ModuleCodegen<'_> {
                     // Leaving the name empty let LLVM picking the name on our behalf
                     llvm_args.push(self.builder().v2_load(global_type, llvm_global, c""));
                 }
+                Operand::Local(id) => {
+                    let local = self.get_local_by_id(id);
+                    let slot = *self.local_slots.borrow().get(id).ok_or_else(|| {
+                        ModuleCodegenCompileErr::LLVMLocalNotFound(local.name().to_string())
+                    })?;
+                    let ty = self.convert_type_into_llvm_type(local.ty());
+                    llvm_args.push(self.builder().v2_load(ty, slot, c""));
+                }
             }
         }
 
         self.builder()
             .v2_fn_call(c"", fn_type, llvm_function, llvm_args);
+
+        Ok(())
+    }
+
+    pub(crate) fn build_local_binding_instruction(
+        &self,
+        local: &LocalId,
+        value: &f64,
+    ) -> CompilationResult {
+        let local_info = self.get_local_by_id(local);
+        let ty = self.convert_type_into_llvm_type(local_info.ty());
+        let initializer = match local_info.ty() {
+            Ty::F64 => ty.const_f64(*value),
+            Ty::Void => ty.const_void(),
+        };
+        let name = CString::new(local_info.name())?;
+        let slot = self
+            .builder()
+            .v2_allocate_and_store(ty, initializer, name.as_c_str());
+        self.local_slots.borrow_mut().insert(*local, slot);
 
         Ok(())
     }

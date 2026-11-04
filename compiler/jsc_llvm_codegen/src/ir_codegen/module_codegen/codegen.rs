@@ -1,12 +1,15 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::CString;
 
-use jsc_ir::{BasicBlock, Function, Global, Instruction, Module as IrModule, Terminator};
+use jsc_ir::{BasicBlock, Function, Global, Instruction, LocalId, Module as IrModule, Terminator};
 
 use crate::builder::Builder;
 use crate::fn_value::FnValue;
 use crate::ir_codegen::error::ModuleCodegenCompileErr;
 use crate::module::Module;
 use crate::type_::Type;
+use crate::value::Value;
 
 use crate::CompilationResult;
 
@@ -14,6 +17,7 @@ pub struct ModuleCodegen<'llvm> {
     module: &'llvm Module,
     builder: Builder<'llvm>,
     ir_module: &'llvm IrModule,
+    pub(crate) local_slots: RefCell<HashMap<LocalId, Value<'llvm>>>,
 }
 
 impl<'llvm> ModuleCodegen<'llvm> {
@@ -23,6 +27,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
             module,
             builder,
             ir_module,
+            local_slots: RefCell::new(HashMap::new()),
         }
     }
 
@@ -122,6 +127,9 @@ impl<'llvm> ModuleCodegen<'llvm> {
     fn build_instruction(&self, instruction: &Instruction) -> CompilationResult {
         match instruction {
             Instruction::Call { callee, args } => self.build_fn_call_instruction(callee, args)?,
+            Instruction::LocalBinding { local, value } => {
+                self.build_local_binding_instruction(local, value)?
+            }
         }
         Ok(())
     }

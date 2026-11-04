@@ -1,11 +1,11 @@
 use std::ops::Index;
 
-use jsc_ir::{FuncId, Function, Global, GlobalId, Ty};
+use jsc_ir::{FuncId, Function, Global, GlobalId, Local, LocalId, Ty};
 
 use crate::ir_codegen::module_codegen::ModuleCodegen;
 use crate::type_::Type;
 
-impl ModuleCodegen<'_> {
+impl<'llvm> ModuleCodegen<'llvm> {
     pub(crate) fn get_fn_by_id(&self, id: &FuncId) -> &Function {
         self.ir_module().functions().index(*id)
     }
@@ -14,7 +14,11 @@ impl ModuleCodegen<'_> {
         self.ir_module().globals().index(*id)
     }
 
-    pub(crate) fn convert_type_into_llvm_type(&self, ty: &Ty) -> Type<'_> {
+    pub(crate) fn get_local_by_id(&self, id: &LocalId) -> &Local {
+        self.ir_module().locals().index(*id)
+    }
+
+    pub(crate) fn convert_type_into_llvm_type(&self, ty: &Ty) -> Type<'llvm> {
         match ty {
             jsc_ir::Ty::F64 => self.llvm_module().type_f64(),
             jsc_ir::Ty::Void => self.llvm_module().type_void(),

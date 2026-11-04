@@ -2,7 +2,7 @@ use std::fmt;
 
 use la_arena::Arena;
 
-use crate::{FuncId, Function, Global, GlobalId};
+use crate::{FuncId, Function, Global, GlobalId, Local, LocalId};
 
 /// Note: for now the whole program is a module
 ///
@@ -20,6 +20,7 @@ pub struct Module {
     name: String,
     globals: Arena<Global>,
     functions: Arena<Function>,
+    locals: Arena<Local>,
 }
 
 impl Module {
@@ -28,6 +29,7 @@ impl Module {
             name,
             globals: Arena::default(),
             functions: Arena::default(),
+            locals: Arena::default(),
         }
     }
 
@@ -43,12 +45,20 @@ impl Module {
         &self.functions
     }
 
+    pub fn locals(&self) -> &Arena<Local> {
+        &self.locals
+    }
+
     pub fn function_mut(&mut self, id: FuncId) -> &mut Function {
         &mut self.functions[id]
     }
 
     pub fn add_global(&mut self, global: Global) -> GlobalId {
         self.globals.alloc(global)
+    }
+
+    pub fn add_local(&mut self, local: Local) -> LocalId {
+        self.locals.alloc(local)
     }
 
     pub fn add_function(&mut self, function: Function) -> FuncId {
