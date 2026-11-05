@@ -709,6 +709,7 @@ dependencies = [
  "jsc_ast",
  "jsc_ir",
  "jsc_static_analyzer",
+ "la-arena",
  "libc",
  "llvm-sys",
 ]

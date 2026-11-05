@@ -2,6 +2,7 @@ use std::fmt;
 
 use crate::{GlobalId, LocalId, Module, ModuleDisplay};
 
+/// An instruction input
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Operand {
     Global(GlobalId),

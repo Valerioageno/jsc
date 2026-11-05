@@ -1,23 +1,26 @@
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::ffi::CString;
 
-use jsc_ir::{BasicBlock, Function, Global, Instruction, LocalId, Module as IrModule, Terminator};
+use jsc_ir::{BasicBlock, Function, Global, Instruction, Module as IrModule, Terminator};
 
 use crate::builder::Builder;
 use crate::fn_value::FnValue;
 use crate::ir_codegen::error::ModuleCodegenCompileErr;
 use crate::module::Module;
 use crate::type_::Type;
-use crate::value::Value;
 
 use crate::CompilationResult;
 
+use super::fn_ctx::FnCtx;
+
+/// This implementation take a jsc_ir::Module and turn it
+/// into an LLVM module
 pub struct ModuleCodegen<'llvm> {
+    /// The LLVM module
     module: &'llvm Module,
+    /// The LLVM builder interface
     builder: Builder<'llvm>,
+    /// The current compiled module
     ir_module: &'llvm IrModule,
-    pub(crate) local_slots: RefCell<HashMap<LocalId, Value<'llvm>>>,
 }
 
 impl<'llvm> ModuleCodegen<'llvm> {
@@ -27,7 +30,6 @@ impl<'llvm> ModuleCodegen<'llvm> {
             module,
             builder,
             ir_module,
-            local_slots: RefCell::new(HashMap::new()),
         }
     }
 
@@ -87,15 +89,21 @@ impl<'llvm> ModuleCodegen<'llvm> {
         let llvm_function = self.module.add_fn_declaration(fn_type, fn_name.as_c_str());
 
         if !function.declare() {
+            let mut ctx = FnCtx::new();
             for (_, block) in function.blocks().iter() {
-                self.build_basic_block(llvm_function, block)?
+                self.build_basic_block(llvm_function, block, &mut ctx)?
             }
         }
 
         Ok(())
     }
 
-    fn build_basic_block(&self, function: FnValue, basic_block: &BasicBlock) -> CompilationResult {
+    fn build_basic_block(
+        &self,
+        function: FnValue,
+        basic_block: &BasicBlock,
+        ctx: &mut FnCtx<'llvm>,
+    ) -> CompilationResult {
         let block_name = CString::new(basic_block.name())?;
         let llvm_block = self
             .module
@@ -104,7 +112,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
         self.builder.pos_at_end(llvm_block);
 
         for instruction in basic_block.instructions() {
-            self.build_instruction(instruction)?;
+            self.build_instruction(instruction, ctx)?;
         }
 
         self.build_terminator(&basic_block.terminator().ok_or_else(|| {
@@ -124,11 +132,17 @@ impl<'llvm> ModuleCodegen<'llvm> {
         Ok(())
     }
 
-    fn build_instruction(&self, instruction: &Instruction) -> CompilationResult {
+    fn build_instruction(
+        &self,
+        instruction: &Instruction,
+        ctx: &mut FnCtx<'llvm>,
+    ) -> CompilationResult {
         match instruction {
-            Instruction::Call { callee, args } => self.build_fn_call_instruction(callee, args)?,
+            Instruction::Call { callee, args } => {
+                self.build_fn_call_instruction(ctx, callee, args)?
+            }
             Instruction::LocalBinding { local, value } => {
-                self.build_local_binding_instruction(local, value)?
+                self.build_local_binding_instruction(ctx, local, value)?
             }
         }
         Ok(())

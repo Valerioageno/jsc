@@ -7,9 +7,12 @@ use crate::value::Value;
 use jsc_ir::{FuncId, LocalId, Operand, Ty};
 use std::ffi::CString;
 
+use super::fn_ctx::{FnCtx, LocalValue};
+
 impl<'llvm> ModuleCodegen<'llvm> {
     pub(crate) fn build_fn_call_instruction(
         &self,
+        ctx: &mut FnCtx<'llvm>,
         callee: &FuncId,
         args: &Vec<Operand>,
     ) -> CompilationResult {
@@ -55,11 +58,18 @@ impl<'llvm> ModuleCodegen<'llvm> {
                 }
                 Operand::Local(id) => {
                     let local = self.get_local_by_id(id);
-                    let slot = *self.local_slots.borrow().get(id).ok_or_else(|| {
+                    let local_value = ctx.get_local(*id).ok_or_else(|| {
                         ModuleCodegenCompileErr::LLVMLocalNotFound(local.name().to_string())
                     })?;
-                    let ty = self.convert_type_into_llvm_type(local.ty());
-                    llvm_args.push(self.builder().v2_load(ty, slot, c""));
+                    match local_value {
+                        LocalValue::Ssa(value) => {
+                            llvm_args.push(*value);
+                        }
+                        LocalValue::_Slot(value) => {
+                            let ty = self.convert_type_into_llvm_type(local.ty());
+                            llvm_args.push(self.builder().v2_load(ty, *value, c""));
+                        }
+                    }
                 }
             }
         }
@@ -72,20 +82,18 @@ impl<'llvm> ModuleCodegen<'llvm> {
 
     pub(crate) fn build_local_binding_instruction(
         &self,
+        ctx: &mut FnCtx<'llvm>,
         local: &LocalId,
         value: &f64,
     ) -> CompilationResult {
         let local_info = self.get_local_by_id(local);
         let ty = self.convert_type_into_llvm_type(local_info.ty());
-        let initializer = match local_info.ty() {
+        let llvm_value = match local_info.ty() {
             Ty::F64 => ty.const_f64(*value),
             Ty::Void => ty.const_void(),
         };
-        let name = CString::new(local_info.name())?;
-        let slot = self
-            .builder()
-            .v2_allocate_and_store(ty, initializer, name.as_c_str());
-        self.local_slots.borrow_mut().insert(*local, slot);
+
+        ctx.push_local(*local, LocalValue::Ssa(llvm_value));
 
         Ok(())
     }

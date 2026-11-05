@@ -43,10 +43,7 @@ fn it_generates_local_variables() {
 
         define void @myFunction() {
         entry:
-            %a = alloca double, align 8
-            store double 1.000000e+01, ptr %a, align 8
-            %0 = load double, ptr %a, align 8
-            call void @externalFn(double %0)
+            call void @externalFn(double 1.000000e+01)
             ret void
         }
 
