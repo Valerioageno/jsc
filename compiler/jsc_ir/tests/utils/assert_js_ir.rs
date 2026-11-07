@@ -5,10 +5,22 @@ use jsc_ast::swc::common::{SourceMap, sync::Lrc};
 use jsc_ir::IrBuilder;
 use jsc_static_analyzer::StaticAnalyzer;
 
+const PRELUDE: (&str, &str) = (
+    "jsc://test_prelude",
+    r#"
+    declare function gc_get_global_object_proto(): any;
+    declare function gc_alloc_object(proto: any): any;
+    declare function gc_add_key_value_to_obj(obj: any, key: string, value: any): void;
+    "#,
+);
+
+/// The prelude declarations are always present, so they are skipped to keep
+/// the expected IR focused on the tested source
 fn normalize(text: &str) -> String {
     text.lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
+        .filter(|line| !line.starts_with("declare function gc_"))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -17,11 +29,20 @@ pub fn assert_js_ir(source: &str, expected_ir: &str) {
     let source_map: Lrc<SourceMap> = Default::default();
     let handler = Handler::with_emitter_writer(Box::new(Vec::new()), Some(source_map.clone()));
 
-    let module = Parser::new(source_map.clone(), &handler)
+    let parser = Parser::new(source_map.clone(), &handler);
+
+    let prelude = parser
+        .parse_module_with_source(PRELUDE.0, PRELUDE.1)
+        .expect("prelude should parse");
+
+    let module = parser
         .parse_module_with_source("test.js", source)
         .expect("source should parse");
 
-    let program = Program::new(vec![("test.js".to_string(), module)]);
+    let program = Program::new(vec![
+        (PRELUDE.0.to_string(), prelude),
+        ("test.js".to_string(), module),
+    ]);
 
     let artifacts = StaticAnalyzer::new(&program, source_map, &handler)
         .analyze()

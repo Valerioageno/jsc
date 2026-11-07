@@ -71,6 +71,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
                         }
                     }
                 }
+                _ => {}
             }
         }
 
@@ -91,6 +92,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
         let llvm_value = match local_info.ty() {
             Ty::F64 => ty.const_f64(*value),
             Ty::Void => ty.const_void(),
+            Ty::Object => ty.const_f64(0.0),
         };
 
         ctx.push_local(*local, LocalValue::Ssa(llvm_value));

@@ -1,6 +1,8 @@
 use std::ffi::CString;
 
-use jsc_ir::{BasicBlock, Function, Global, Instruction, Module as IrModule, Terminator};
+use jsc_ir::{
+    BasicBlock, Function, Global, GlobalInit, Instruction, Module as IrModule, Terminator,
+};
 
 use crate::builder::Builder;
 use crate::fn_value::FnValue;
@@ -60,8 +62,12 @@ impl<'llvm> ModuleCodegen<'llvm> {
         let value_type = self.convert_type_into_llvm_type(&global.value_type());
 
         let initializer = match &global.value_type() {
-            jsc_ir::Ty::F64 => &value_type.const_f64(global.value()),
+            jsc_ir::Ty::F64 => match global.value() {
+                GlobalInit::Null => unsafe { &value_type.const_null() },
+                GlobalInit::Value(val) => &value_type.const_f64(val),
+            },
             jsc_ir::Ty::Void => &value_type.const_void(),
+            jsc_ir::Ty::Object => &value_type.const_f64(0.0),
         };
 
         let name_c = CString::new(global.name())?;
@@ -144,6 +150,8 @@ impl<'llvm> ModuleCodegen<'llvm> {
             Instruction::LocalBinding { local, value } => {
                 self.build_local_binding_instruction(ctx, local, value)?
             }
+            Instruction::AllocObject { local } => {}
+            _ => {}
         }
         Ok(())
     }

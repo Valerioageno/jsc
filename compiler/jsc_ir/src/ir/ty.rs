@@ -6,6 +6,9 @@ use jsc_ast::swc::ast::{TsKeywordType, TsKeywordTypeKind, TsType, TsTypeAnn};
 pub enum Ty {
     Void,
     F64,
+    JsValue,
+    /// A raw string constant, passed to the runtime as a pointer
+    Str,
 }
 
 impl fmt::Display for Ty {
@@ -13,6 +16,8 @@ impl fmt::Display for Ty {
         match self {
             Self::Void => write!(f, "void"),
             Self::F64 => write!(f, "f64"),
+            Self::JsValue => write!(f, "jsvalue"),
+            Self::Str => write!(f, "str"),
         }
     }
 }
@@ -21,6 +26,8 @@ impl From<&TsKeywordType> for Ty {
     fn from(value: &TsKeywordType) -> Self {
         match value.kind {
             TsKeywordTypeKind::TsNumberKeyword => Self::F64,
+            TsKeywordTypeKind::TsAnyKeyword => Self::JsValue,
+            TsKeywordTypeKind::TsStringKeyword => Self::Str,
             _ => Self::Void,
         }
     }

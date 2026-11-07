@@ -168,6 +168,25 @@ impl SymbolTable {
         Err(SymbolLookupError::CantFindSymbolInThisScope)
     }
 
+    /// The symbol of a value declared at the top level of a prelude module
+    pub fn prelude_symbol(&self, name: &str) -> Option<SymbolId> {
+        self.scopes
+            .iter()
+            .filter(|scope| scope.kind() == ScopeKind::PreludeModule)
+            .find_map(|scope| scope.value_bindings.get(name).copied())
+    }
+
+    /// The IR lowering phase might depend on functions that are never really referenced
+    /// This function forces their reference
+    pub fn add_prelude_reference(&mut self, name: &str) -> Result<(), SymbolLookupError> {
+        let symbol = self
+            .prelude_symbol(name)
+            .ok_or(SymbolLookupError::CantFindSymbolInThisScope)?;
+
+        self.record_reference(name, symbol);
+        Ok(())
+    }
+
     fn record_reference(&mut self, name: &str, symbol: SymbolId) {
         self.symbols[symbol.0].mark_referenced();
         self.references

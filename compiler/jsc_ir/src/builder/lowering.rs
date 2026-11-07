@@ -1,15 +1,33 @@
-use jsc_ast::swc::ast::CallExpr;
+use jsc_ast::swc::ast::{
+    CallExpr, Decl, Expr, ExprStmt, FunctionBody, Lit, ObjectLit, PropName, PropOrSpread, Stmt,
+    VarDecl,
+};
 use jsc_ast::swc::transform_base::rename::RenamedVariable;
+use jsc_ast::swc::visit::Visit;
+use jsc_symbol_table::ScopeKind;
 
-use crate::{Instruction, IrBuilder, Operand};
+use crate::{Instruction, IrBuilder, Operand, PreludeFn, Ty};
+
+use super::fn_ctx::FnCtx;
 
 pub enum LoweredExpr {
-    Number(f64),
+    Const(f64),
     Unsupported,
+    Value(Operand, Ty),
+}
+
+fn as_key_value(prop: &PropOrSpread) -> Option<(String, &Expr)> {
+    let kv = prop.as_prop()?.as_key_value()?;
+    let key = match &kv.key {
+        PropName::Ident(i) => i.sym.to_string(),
+        PropName::Str(s) => s.value.to_string_lossy().to_string(),
+        _ => return None,
+    };
+    Some((key, &kv.value))
 }
 
 impl IrBuilder<'_> {
-    pub(crate) fn lower_call(&self, call: &CallExpr) -> Option<Instruction> {
+    pub(crate) fn lower_call(&self, ctx: &FnCtx, call: &CallExpr) -> Option<Instruction> {
         let callee_ident = call.callee.as_expr()?.as_ident()?;
         let callee_symbol = self
             .symbol_table
@@ -22,37 +40,109 @@ impl IrBuilder<'_> {
             .map(|arg| {
                 let ident = arg.expr.as_ident()?;
                 let symbol = self.symbol_table.get_symbol_by_ast_id(ident.sym.to_id())?;
-                self.locals
-                    .get(&symbol.id())
-                    .copied()
+                ctx.local(symbol.id())
                     .map(Operand::Local)
                     .or_else(|| self.globals.get(&symbol.id()).copied().map(Operand::Global))
             })
             .collect::<Option<Vec<_>>>()?;
 
-        Some(Instruction::Call { callee, args })
+        Some(Instruction::Call {
+            callee,
+            args,
+            destination: None,
+        })
     }
 
-    pub(crate) fn lower_expr(expr: &jsc_ast::swc::ast::Expr) -> LoweredExpr {
-        match expr {
-            jsc_ast::swc::ast::Expr::Lit(jsc_ast::swc::ast::Lit::Num(number)) => {
-                LoweredExpr::Number(number.value)
+    pub(crate) fn lower_fn_body(&mut self, ctx: &mut FnCtx, body: &FunctionBody) {
+        for stmt in &body.stmts {
+            self.lower_stmt(ctx, stmt);
+        }
+    }
+
+    pub(crate) fn lower_stmt(&mut self, ctx: &mut FnCtx, stmt: &Stmt) {
+        match stmt {
+            Stmt::Decl(Decl::Var(var_decl)) => self.lower_var_decl(ctx, var_decl),
+            Stmt::Decl(Decl::Fn(fn_decl)) => self.visit_fn_decl(fn_decl),
+            Stmt::Expr(expr_stmt) => self.lower_expr_stmt(ctx, expr_stmt),
+            _ => {}
+        }
+    }
+
+    pub(crate) fn lower_var_decl(&mut self, ctx: &mut FnCtx, var_decl: &VarDecl) {
+        for declarator in &var_decl.decls {
+            let Some(ident) = declarator.name.as_ident() else {
+                continue;
+            };
+            let Some(sym) = self.is_symbol_reference(&ident.id) else {
+                continue;
+            };
+            let Some(init) = &declarator.init else {
+                continue;
+            };
+
+            match self.symbol_table.scope(sym.scope()).kind() {
+                ScopeKind::Module => self.bind_global(ctx, &sym, init),
+                ScopeKind::Function => self.bind_local(ctx, &sym, init),
+                _ => {}
             }
-            jsc_ast::swc::ast::Expr::Paren(paren) => Self::lower_expr(&paren.expr),
-            jsc_ast::swc::ast::Expr::Bin(binary) => match (
-                Self::lower_expr(&binary.left),
-                Self::lower_expr(&binary.right),
+        }
+    }
+
+    pub(crate) fn lower_expr_stmt(&mut self, ctx: &mut FnCtx, expr_stmt: &ExprStmt) {
+        if let Expr::Call(call) = &*expr_stmt.expr
+            && let Some(instruction) = self.lower_call(ctx, call)
+        {
+            self.append_instruction(ctx, instruction);
+        }
+    }
+
+    pub(crate) fn lower_expr(&mut self, ctx: &mut FnCtx, expr: &Expr) -> LoweredExpr {
+        match expr {
+            Expr::Lit(Lit::Num(n)) => LoweredExpr::Const(n.value),
+            Expr::Paren(p) => self.lower_expr(ctx, &p.expr),
+            Expr::Object(obj) => self.lower_object(ctx, obj),
+            Expr::Bin(binary) => match (
+                self.lower_expr(ctx, &binary.left),
+                self.lower_expr(ctx, &binary.right),
             ) {
-                (LoweredExpr::Number(left), LoweredExpr::Number(right)) => match binary.op {
-                    jsc_ast::swc::ast::BinaryOp::Add => LoweredExpr::Number(left + right),
-                    jsc_ast::swc::ast::BinaryOp::Sub => LoweredExpr::Number(left - right),
-                    jsc_ast::swc::ast::BinaryOp::Mul => LoweredExpr::Number(left * right),
-                    jsc_ast::swc::ast::BinaryOp::Div => LoweredExpr::Number(left / right),
+                (LoweredExpr::Const(left), LoweredExpr::Const(right)) => match binary.op {
+                    jsc_ast::swc::ast::BinaryOp::Add => LoweredExpr::Const(left + right),
+                    jsc_ast::swc::ast::BinaryOp::Sub => LoweredExpr::Const(left - right),
+                    jsc_ast::swc::ast::BinaryOp::Mul => LoweredExpr::Const(left * right),
+                    jsc_ast::swc::ast::BinaryOp::Div => LoweredExpr::Const(left / right),
                     _ => LoweredExpr::Unsupported,
                 },
                 _ => LoweredExpr::Unsupported,
             },
             _ => LoweredExpr::Unsupported,
         }
+    }
+
+    pub(crate) fn lower_object(&mut self, ctx: &mut FnCtx, obj: &ObjectLit) -> LoweredExpr {
+        let proto = self
+            .call_prelude(ctx, PreludeFn::GetGlobalProto, vec![])
+            .expect("gc_get_global_object_proto returns a value");
+        let object = self
+            .call_prelude(ctx, PreludeFn::AllocObject, vec![Operand::Local(proto)])
+            .expect("gc_alloc_object returns a value");
+
+        for prop in &obj.props {
+            let Some((key, value)) = as_key_value(prop) else {
+                continue;
+            };
+
+            let value = match self.lower_expr(ctx, value) {
+                LoweredExpr::Const(n) => Operand::Num(n),
+                LoweredExpr::Value(op, _) => op,
+                LoweredExpr::Unsupported => continue,
+            };
+
+            self.call_prelude(
+                ctx,
+                PreludeFn::SetObjectField,
+                vec![Operand::Local(object), Operand::Str(key), value],
+            );
+        }
+        LoweredExpr::Value(Operand::Local(object), Ty::JsValue)
     }
 }

@@ -2,16 +2,31 @@ use std::fmt;
 
 use crate::Ty;
 
+#[derive(Clone, Debug, Copy)]
+pub enum GlobalInit {
+    Value(f64),
+    Null,
+}
+
+impl fmt::Display for GlobalInit {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Null => write!(f, "null"),
+            Self::Value(val) => write!(f, "{:?}", val),
+        }
+    }
+}
+
 /// A Global is pretty much just an LLVM Global
 #[derive(Clone, Debug)]
 pub struct Global {
     name: String,
     value_type: Ty,
-    value: f64,
+    value: GlobalInit,
 }
 
 impl Global {
-    pub fn new(name: String, value_type: Ty, value: f64) -> Self {
+    pub fn new(name: String, value_type: Ty, value: GlobalInit) -> Self {
         Self {
             name,
             value_type,
@@ -27,7 +42,7 @@ impl Global {
         self.value_type
     }
 
-    pub fn value(&self) -> f64 {
+    pub fn value(&self) -> GlobalInit {
         self.value
     }
 }
@@ -36,7 +51,7 @@ impl fmt::Display for Global {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "global {}: {} = {:?}",
+            "global {}: {} = {}",
             self.name, self.value_type, self.value
         )
     }

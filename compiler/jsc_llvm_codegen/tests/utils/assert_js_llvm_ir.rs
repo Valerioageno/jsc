@@ -14,7 +14,15 @@ const HOST_DEPENDENT_PREFIXES: [&str; 4] = [
     "target datalayout",
 ];
 
+const RUNTIME_PRELUDE: &str = r#"
+    declare double @gc_global_object_proto()
+    declare double @gc_alloc_object(double)
+    declare double @gc_object_set(double, ptr, double)
+"#;
+
 fn normalize(text: &str) -> String {
+    let prelude: Vec<&str> = RUNTIME_PRELUDE.lines().map(str::trim).collect();
+
     text.lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
@@ -23,19 +31,38 @@ fn normalize(text: &str) -> String {
                 .iter()
                 .any(|prefix| line.starts_with(prefix))
         })
+        .filter(|line| !prelude.contains(line))
         .collect::<Vec<_>>()
         .join("\n")
 }
+
+const TEST_PRELUDE: (&str, &str) = (
+    "jsc://test_prelude",
+    r#"
+    declare function gc_global_object_proto(): number;
+    declare function gc_alloc_object(proto: number): number;
+    declare function gc_object_set(obj: number, key: any, value: number): number;
+    "#,
+);
 
 pub fn assert_js_llvm_ir(source: &str, expected_llvm_ir: &str) {
     let source_map: Lrc<SourceMap> = Default::default();
     let handler = Handler::with_emitter_writer(Box::new(Vec::new()), Some(source_map.clone()));
 
-    let module = Parser::new(source_map.clone(), &handler)
+    let parser = Parser::new(source_map.clone(), &handler);
+
+    let prelude = parser
+        .parse_module_with_source(TEST_PRELUDE.0, TEST_PRELUDE.1)
+        .expect("prelude should parse");
+
+    let module = parser
         .parse_module_with_source("test.js", source)
         .expect("source should parse");
 
-    let program = Program::new(vec![("test.js".to_string(), module)]);
+    let program = Program::new(vec![
+        (TEST_PRELUDE.0.to_string(), prelude),
+        ("test.js".to_string(), module),
+    ]);
 
     let artifacts = StaticAnalyzer::new(&program, source_map, &handler)
         .analyze()

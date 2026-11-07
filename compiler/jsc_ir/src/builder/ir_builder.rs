@@ -1,25 +1,18 @@
 use std::collections::HashMap;
 
 use jsc_ast::Program;
-use jsc_ast::swc::ast::{ModuleItem, Stmt};
+use jsc_ast::swc::ast::{Ident, ModuleItem};
 use jsc_ast::swc::visit::Visit;
-use jsc_symbol_table::{SymbolId, SymbolTable};
+use jsc_symbol_table::{Symbol, SymbolId, SymbolTable};
 
+use super::fn_ctx::FnCtx;
+use super::utils::is_pass_one;
 use crate::{
-    BlockId, FuncId, Function, Global, GlobalId, Instruction, Ir, Local, LocalId, Terminator, Ty,
+    BlockId, FuncId, Function, Global, GlobalId, Instruction, Ir, Local, LocalId, Operand,
+    PreludeFn, Terminator, Ty,
 };
 
-fn node_is_declaration(item: &ModuleItem) -> bool {
-    matches!(item, ModuleItem::Stmt(Stmt::Decl(_)))
-}
-
-#[derive(Clone, Copy)]
-struct Cursor {
-    function: FuncId,
-    block: BlockId,
-}
-
-/// IR Builder for JS AST.
+/// IR Builder for the JS AST.
 ///
 /// The generated IR is deliberately closely matching the LLVM IR. This
 /// in order to:
@@ -30,9 +23,7 @@ pub struct IrBuilder<'a> {
     pub(crate) symbol_table: &'a SymbolTable,
     pub(crate) functions: HashMap<SymbolId, FuncId>,
     pub(crate) globals: HashMap<SymbolId, GlobalId>,
-    pub(crate) locals: HashMap<SymbolId, LocalId>,
     ir: Ir,
-    cursor: Option<Cursor>,
 }
 
 impl<'a> IrBuilder<'a> {
@@ -42,41 +33,57 @@ impl<'a> IrBuilder<'a> {
             symbol_table,
             functions: HashMap::new(),
             globals: HashMap::new(),
-            locals: HashMap::new(),
             ir: Ir::default(),
-            cursor: None,
         }
     }
 
+    /// Multi-pass build phase.
+    ///
+    /// Pass 1: define functions and global variables
+    /// Pass 2: fill functions with instructions and blocks
     pub fn build(&mut self) -> Ir {
         // Declarations are lowered before the top level statements, so `main`
         // is created after every function and global it can reference
         for (_, module) in &self.ast.modules {
-            for item in module.body.iter().filter(|item| node_is_declaration(item)) {
+            for item in module.body.iter().filter(|item| is_pass_one(item)) {
                 self.visit_module_item(item);
             }
         }
 
         let main = self.create_function(Function::new("main", false, Ty::Void));
         let entry = self.create_block(main, "entry");
-        self.position_at_end(main, entry);
+
+        let mut ctx = FnCtx::new(main, entry);
 
         for (_, module) in &self.ast.modules {
-            for item in module.body.iter().filter(|item| !node_is_declaration(item)) {
-                self.visit_module_item(item);
+            for item in module.body.iter().filter(|item| !is_pass_one(item)) {
+                if let ModuleItem::Stmt(stmt) = item {
+                    self.lower_stmt(&mut ctx, stmt);
+                }
             }
         }
 
-        self.terminate(Terminator::ReturnVoid);
+        self.terminate(&ctx, Terminator::ReturnVoid);
 
         self.ir.clone()
     }
-
-    pub(crate) fn create_local(&mut self, name: String, ty: Ty) -> LocalId {
-        let function = self.positioned_cursor().function;
+    pub(crate) fn append_instruction(&mut self, ctx: &FnCtx, ins: Instruction) {
         self.ir
             .current_module_mut()
-            .add_local(Local::new(function, name, ty))
+            .function_mut(ctx.id())
+            .push_instruction(ctx.current_block(), ins);
+    }
+
+    pub(crate) fn create_local(&mut self, ctx: &FnCtx, name: String, ty: Ty) -> LocalId {
+        self.ir
+            .current_module_mut()
+            .add_local(Local::new(ctx.id(), name, ty))
+    }
+
+    pub(crate) fn is_symbol_reference(&self, ident: &Ident) -> Option<Symbol> {
+        self.symbol_table
+            .get_symbol_by_ast_id(ident.to_id())
+            .filter(|sym| sym.is_referenced())
     }
 
     pub(crate) fn create_function(&mut self, function: Function) -> FuncId {
@@ -94,30 +101,51 @@ impl<'a> IrBuilder<'a> {
             .add_block(name)
     }
 
-    pub(crate) fn position_at_end(&mut self, function: FuncId, block: BlockId) {
-        self.cursor = Some(Cursor { function, block });
-    }
-
-    pub(crate) fn append_instruction(&mut self, instruction: Instruction) {
-        let cursor = self.positioned_cursor();
-
+    pub(crate) fn terminate(&mut self, ctx: &FnCtx, terminator: Terminator) {
         self.ir
             .current_module_mut()
-            .function_mut(cursor.function)
-            .push_instruction(cursor.block, instruction);
+            .function_mut(ctx.id())
+            .set_block_terminator(ctx.current_block(), terminator);
     }
 
-    pub(crate) fn terminate(&mut self, terminator: Terminator) {
-        let cursor = self.positioned_cursor();
-
-        self.ir
-            .current_module_mut()
-            .function_mut(cursor.function)
-            .set_block_terminator(cursor.block, terminator);
+    /// Emit a temporary variable within a function block
+    pub(crate) fn create_tmp_local(&mut self, ctx: &mut FnCtx, ty: Ty) -> LocalId {
+        let name = ctx.get_next_tmp();
+        self.create_local(ctx, name, ty)
     }
 
-    fn positioned_cursor(&self) -> Cursor {
-        self.cursor
-            .expect("the cursor must be positioned at a block before emitting")
+    /// Emit a call to a prelude function.
+    ///
+    /// The function is built by the regular declaration pass: the static
+    /// analyzer marks it as referenced, so it is expected to be in `functions`.
+    /// Returns the destination local, which is `None` for `void` functions.
+    pub(crate) fn call_prelude(
+        &mut self,
+        ctx: &mut FnCtx,
+        function: PreludeFn,
+        args: Vec<Operand>,
+    ) -> Option<LocalId> {
+        let callee = self
+            .symbol_table
+            .prelude_symbol(function.name())
+            .and_then(|symbol| self.functions.get(&symbol).copied())
+            .unwrap_or_else(|| panic!("the prelude function `{}` is not built", function.name()));
+
+        let return_type = self.ir.current_module_mut().functions()[callee].return_type();
+
+        let destination = match return_type {
+            Ty::Void => None,
+            ty => Some(self.create_tmp_local(ctx, ty)),
+        };
+
+        self.append_instruction(
+            ctx,
+            Instruction::Call {
+                callee,
+                args,
+                destination,
+            },
+        );
+        destination
     }
 }
