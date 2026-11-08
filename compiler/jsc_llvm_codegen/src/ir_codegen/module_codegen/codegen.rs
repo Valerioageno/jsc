@@ -67,7 +67,8 @@ impl<'llvm> ModuleCodegen<'llvm> {
                 GlobalInit::Value(val) => &value_type.const_f64(val),
             },
             jsc_ir::Ty::Void => &value_type.const_void(),
-            jsc_ir::Ty::Object => &value_type.const_f64(0.0),
+            jsc_ir::Ty::JsValue => &value_type.const_f64(0.0),
+            jsc_ir::Ty::Str => &value_type.const_void(),
         };
 
         let name_c = CString::new(global.name())?;
@@ -144,13 +145,14 @@ impl<'llvm> ModuleCodegen<'llvm> {
         ctx: &mut FnCtx<'llvm>,
     ) -> CompilationResult {
         match instruction {
-            Instruction::Call { callee, args } => {
-                self.build_fn_call_instruction(ctx, callee, args)?
-            }
+            Instruction::Call {
+                callee,
+                args,
+                destination,
+            } => self.build_fn_call_instruction(ctx, callee, args, destination)?,
             Instruction::LocalBinding { local, value } => {
                 self.build_local_binding_instruction(ctx, local, value)?
             }
-            Instruction::AllocObject { local } => {}
             _ => {}
         }
         Ok(())

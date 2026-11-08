@@ -15,6 +15,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
         ctx: &mut FnCtx<'llvm>,
         callee: &FuncId,
         args: &Vec<Operand>,
+        destination: &Option<LocalId>,
     ) -> CompilationResult {
         let function = self.get_fn_by_id(callee);
 
@@ -37,6 +38,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
             })?;
 
         let mut llvm_args: Vec<Value> = Vec::new();
+
         for arg in args {
             match arg {
                 Operand::Global(id) => {
@@ -75,8 +77,13 @@ impl<'llvm> ModuleCodegen<'llvm> {
             }
         }
 
-        self.builder()
+        let call_value = self
+            .builder()
             .v2_fn_call(c"", fn_type, llvm_function, llvm_args);
+
+        if let Some(dest) = destination {
+            ctx.push_local(*dest, LocalValue::Ssa(call_value))
+        }
 
         Ok(())
     }
@@ -92,7 +99,8 @@ impl<'llvm> ModuleCodegen<'llvm> {
         let llvm_value = match local_info.ty() {
             Ty::F64 => ty.const_f64(*value),
             Ty::Void => ty.const_void(),
-            Ty::Object => ty.const_f64(0.0),
+            Ty::JsValue => ty.const_f64(0.0),
+            Ty::Str => ty.const_void(),
         };
 
         ctx.push_local(*local, LocalValue::Ssa(llvm_value));

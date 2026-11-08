@@ -76,11 +76,11 @@ fn it_generates_a_global_object() {
 
         define void @main() {
         entry:
-          %0 = call double @gc_global_object_proto()
+          %0 = call double @gc_get_global_object_proto()
           %1 = call double @gc_alloc_object(double %0)
 
-          %2 = call double @gc_object_set(double %1, ptr @str, double 1.000000e+01)
-          %3 = call double @gc_object_set(double %1, ptr @str.1, double 5.000000e+01)
+          %2 = call double @gc_add_key_value_to_obj(double %1, ptr @str, double 1.000000e+01)
+          %3 = call double @gc_add_key_value_to_obj(double %1, ptr @str.1, double 5.000000e+01)
 
           store double %1, ptr @x, align 8
 
