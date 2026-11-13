@@ -4,7 +4,7 @@ use crate::ir_codegen::error::ModuleCodegenCompileErr;
 use crate::ir_codegen::module_codegen::ModuleCodegen;
 use crate::type_::Type;
 use crate::value::Value;
-use jsc_ir::{FuncId, LocalId, Operand, Ty};
+use jsc_ir::{FuncId, GlobalId, LocalId, Operand, Ty};
 use std::ffi::CString;
 
 use super::fn_ctx::{FnCtx, LocalValue};
@@ -73,7 +73,13 @@ impl<'llvm> ModuleCodegen<'llvm> {
                         }
                     }
                 }
-                _ => {}
+                Operand::Str(value) => {
+                    let value = CString::new(value.to_string())?;
+                    llvm_args.push(self.builder().global_string_ptr(&value));
+                }
+                Operand::Num(value) => {
+                    llvm_args.push(self.llvm_module().type_f64().const_f64(*value));
+                }
             }
         }
 
@@ -101,9 +107,45 @@ impl<'llvm> ModuleCodegen<'llvm> {
             Ty::Void => ty.const_void(),
             Ty::JsValue => ty.const_f64(0.0),
             Ty::Str => ty.const_void(),
+            Ty::Ptr => unsafe { ty.const_null() },
         };
 
         ctx.push_local(*local, LocalValue::Ssa(llvm_value));
+
+        Ok(())
+    }
+
+    pub(crate) fn build_global_store_instruction(
+        &self,
+        ctx: &mut FnCtx<'llvm>,
+        global: &GlobalId,
+        operand: &Operand,
+    ) -> CompilationResult {
+        let global = self.get_global_by_id(global);
+        let global_name = CString::new(global.name())?;
+        let llvm_global = self
+            .llvm_module()
+            .get_named_global(&global_name)
+            .ok_or_else(|| {
+                ModuleCodegenCompileErr::LLVMGlobalNotFound(
+                    global_name.to_string_lossy().to_string(),
+                )
+            })?;
+
+        match operand {
+            Operand::Local(id) => {
+                let local = self.get_local_by_id(id);
+                let local_value = ctx.get_local(*id).ok_or_else(|| {
+                    ModuleCodegenCompileErr::LLVMLocalNotFound(local.name().to_string())
+                })?;
+
+                if let LocalValue::Ssa(value) = local_value {
+                    self.builder().store(llvm_global, *value);
+                }
+            }
+            Operand::Global(_) => {}
+            _ => {}
+        }
 
         Ok(())
     }

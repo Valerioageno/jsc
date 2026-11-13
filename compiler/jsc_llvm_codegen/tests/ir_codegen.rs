@@ -67,10 +67,10 @@ fn it_generates_a_global_object() {
         myFunction(x)
         "#,
         r#"
+        @x = global double 0.000000e+00
+
         @str = private unnamed_addr constant [2 x i8] c"a\00", align 1
         @str.1 = private unnamed_addr constant [2 x i8] c"b\00", align 1
-
-        @x = global double 0.000000e+00
 
         declare void @myFunction(double)
 

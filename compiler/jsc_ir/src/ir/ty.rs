@@ -1,6 +1,6 @@
 use std::fmt;
 
-use jsc_ast::swc::ast::{TsKeywordType, TsKeywordTypeKind, TsType, TsTypeAnn};
+use jsc_ast::swc::ast::{TsEntityName, TsKeywordType, TsKeywordTypeKind, TsType, TsTypeAnn};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ty {
@@ -9,6 +9,8 @@ pub enum Ty {
     JsValue,
     /// A raw string constant, passed to the runtime as a pointer
     Str,
+    /// Core ts type `ptr` to refer to low level pointer usage.
+    Ptr,
 }
 
 impl fmt::Display for Ty {
@@ -18,6 +20,7 @@ impl fmt::Display for Ty {
             Self::F64 => write!(f, "f64"),
             Self::JsValue => write!(f, "jsvalue"),
             Self::Str => write!(f, "str"),
+            Self::Ptr => write!(f, "ptr"),
         }
     }
 }
@@ -37,6 +40,11 @@ impl From<&Option<Box<TsTypeAnn>>> for Ty {
     fn from(value: &Option<Box<TsTypeAnn>>) -> Self {
         match value.as_deref().map(|annotation| &*annotation.type_ann) {
             Some(TsType::TsKeywordType(keyword)) => keyword.into(),
+            Some(TsType::TsTypeRef(type_ref)) => match &type_ref.type_name {
+                // Declared new core type `ptr`
+                TsEntityName::Ident(ident) if &*ident.sym == "ptr" => Self::Ptr,
+                _ => Self::Void,
+            },
             _ => Self::Void,
         }
     }

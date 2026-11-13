@@ -41,7 +41,7 @@ const TEST_PRELUDE: (&str, &str) = (
     r#"
     declare function gc_get_global_object_proto(): number;
     declare function gc_alloc_object(proto: number): number;
-    declare function gc_add_key_value_to_obj(obj: number, key: any, value: number): number;
+    declare function gc_add_key_value_to_obj(obj: number, key: ptr, value: number): number;
     "#,
 );
 
@@ -81,7 +81,9 @@ pub fn assert_js_llvm_ir(source: &str, expected_llvm_ir: &str) {
 
         // Printed with `{}` instead of `assert_eq!`'s `{:?}` so lines stay readable
         if actual != expected {
-            panic!("LLVM IR mismatch\n\n--- actual ---\n{actual}\n\n--- expected ---\n{expected}\n");
+            panic!(
+                "LLVM IR mismatch\n\n--- actual ---\n{actual}\n\n--- expected ---\n{expected}\n"
+            );
         }
     } else {
         panic!("Last module not found")

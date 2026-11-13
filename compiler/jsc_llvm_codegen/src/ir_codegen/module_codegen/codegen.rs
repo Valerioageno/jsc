@@ -69,6 +69,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
             jsc_ir::Ty::Void => &value_type.const_void(),
             jsc_ir::Ty::JsValue => &value_type.const_f64(0.0),
             jsc_ir::Ty::Str => &value_type.const_void(),
+            jsc_ir::Ty::Ptr => unsafe { &value_type.const_null() },
         };
 
         let name_c = CString::new(global.name())?;
@@ -153,7 +154,9 @@ impl<'llvm> ModuleCodegen<'llvm> {
             Instruction::LocalBinding { local, value } => {
                 self.build_local_binding_instruction(ctx, local, value)?
             }
-            _ => {}
+            Instruction::StoreGlobal { global, value } => {
+                self.build_global_store_instruction(ctx, global, value)?
+            }
         }
         Ok(())
     }
