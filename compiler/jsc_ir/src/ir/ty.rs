@@ -5,8 +5,11 @@ use jsc_ast::swc::ast::{TsEntityName, TsKeywordType, TsKeywordTypeKind, TsType, 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ty {
     Void,
+    /// Double type, used where possible in place of JsValue for optimizations
+    /// on numeric values
     F64,
-    /// NanBoxed value.
+    /// NanBoxed value. When this value is a pointer,
+    /// the allocation/free logic is handled by the GC
     JsValue,
     /// This type is meant to be used (for now) by only the compiler
     /// and represents a raw pointer.
