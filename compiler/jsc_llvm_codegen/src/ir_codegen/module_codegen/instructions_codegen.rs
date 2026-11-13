@@ -106,7 +106,6 @@ impl<'llvm> ModuleCodegen<'llvm> {
             Ty::F64 => ty.const_f64(*value),
             Ty::Void => ty.const_void(),
             Ty::JsValue => ty.const_f64(0.0),
-            Ty::Str => ty.const_void(),
             Ty::Ptr => unsafe { ty.const_null() },
         };
 

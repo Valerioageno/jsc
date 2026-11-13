@@ -22,7 +22,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
         match ty {
             // Objects in LLVM are NanBoxed f64 pointers
             jsc_ir::Ty::F64 | jsc_ir::Ty::JsValue => self.llvm_module().type_f64(),
-            jsc_ir::Ty::Void | jsc_ir::Ty::Str => self.llvm_module().type_void(),
+            jsc_ir::Ty::Void => self.llvm_module().type_void(),
             jsc_ir::Ty::Ptr => self.llvm_module().type_ptr(self.llvm_module().type_i8()),
         }
     }

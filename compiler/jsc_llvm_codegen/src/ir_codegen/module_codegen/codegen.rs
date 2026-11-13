@@ -68,7 +68,6 @@ impl<'llvm> ModuleCodegen<'llvm> {
             },
             jsc_ir::Ty::Void => &value_type.const_void(),
             jsc_ir::Ty::JsValue => &value_type.const_f64(0.0),
-            jsc_ir::Ty::Str => &value_type.const_void(),
             jsc_ir::Ty::Ptr => unsafe { &value_type.const_null() },
         };
 

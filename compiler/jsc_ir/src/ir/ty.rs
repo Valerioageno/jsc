@@ -6,10 +6,18 @@ use jsc_ast::swc::ast::{TsEntityName, TsKeywordType, TsKeywordTypeKind, TsType, 
 pub enum Ty {
     Void,
     F64,
+    /// NanBoxed value.
     JsValue,
-    /// A raw string constant, passed to the runtime as a pointer
-    Str,
-    /// Core ts type `ptr` to refer to low level pointer usage.
+    /// This type is meant to be used (for now) by only the compiler
+    /// and represents a raw pointer.
+    ///
+    /// ```ts
+    /// // Example TS code
+    /// declare function ffiFunction(pointer: ptr): void
+    /// ```
+    ///
+    /// This type has nothing to do with Ty::JsValue which is instead
+    /// a NanBoxed value
     Ptr,
 }
 
@@ -19,7 +27,6 @@ impl fmt::Display for Ty {
             Self::Void => write!(f, "void"),
             Self::F64 => write!(f, "f64"),
             Self::JsValue => write!(f, "jsvalue"),
-            Self::Str => write!(f, "str"),
             Self::Ptr => write!(f, "ptr"),
         }
     }
@@ -30,7 +37,6 @@ impl From<&TsKeywordType> for Ty {
         match value.kind {
             TsKeywordTypeKind::TsNumberKeyword => Self::F64,
             TsKeywordTypeKind::TsAnyKeyword => Self::JsValue,
-            TsKeywordTypeKind::TsStringKeyword => Self::Str,
             _ => Self::Void,
         }
     }
