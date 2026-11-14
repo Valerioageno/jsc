@@ -59,10 +59,43 @@ impl From<OptLevel> for String {
     }
 }
 
+/// Picks the codegen pipeline
+#[derive(Default, Debug, Copy, Clone, ValueEnum)]
+pub enum CodegenPipeline {
+    /// AST -> LLVM IR -> exe
+    #[default]
+    O1,
+    /// AST -> Analysis -> IR -> LLVM IR -> exe
+    O2,
+}
+
+impl TryFrom<&str> for CodegenPipeline {
+    type Error = String;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        match value {
+            "O1" => Ok(CodegenPipeline::O1),
+            "O2" => Ok(CodegenPipeline::O2),
+            _ => Err(format!("Invalid p pipeline: {value}")),
+        }
+    }
+}
+
+impl From<CodegenPipeline> for String {
+    fn from(pipeline: CodegenPipeline) -> Self {
+        match pipeline {
+            CodegenPipeline::O1 => "O1".to_string(),
+            CodegenPipeline::O2 => "O2".to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Args, Clone)]
 pub struct CodegenArgs {
     /// Set the optimization level for code generation (O1, O2, O3).
     pub opt_level: OptLevel,
+    /// Set the used compilation pipeline. Used for development
+    pub pipeline: CodegenPipeline,
 }
 
 #[derive(Args, Debug)]
@@ -71,7 +104,7 @@ pub struct CompileArgs {
     #[arg(short, long, default_value = "index.ts")]
     pub input: String,
 
-    /// The executable output file path (default: ./dist/app)
+    /// The executable output folder path (default: ./dist/app)
     #[arg(short, long, default_value = "./dist/app")]
     pub output: String,
 
@@ -93,8 +126,12 @@ fn parse_codegen_option(s: &str) -> Result<CodegenArgs, String> {
     match key {
         "opt-level" => {
             let opt_level = OptLevel::try_from(value)?;
+            let pipeline = CodegenPipeline::try_from(value)?;
 
-            Ok(CodegenArgs { opt_level })
+            Ok(CodegenArgs {
+                opt_level,
+                pipeline,
+            })
         }
         _ => Err(format!("Unknown codegen option: {key}")),
     }

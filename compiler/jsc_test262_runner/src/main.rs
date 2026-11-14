@@ -1,4 +1,4 @@
-use jsc::cli::{CodegenArgs, OptLevel};
+use jsc::cli::{CodegenArgs, CodegenPipeline, OptLevel};
 use jsc::compile::Compiler;
 use serde::Deserialize;
 use std::fs;
@@ -134,6 +134,7 @@ fn run_test(test_file: &Path, harness_source: &str) -> Outcome {
 
     let codegen = CodegenArgs {
         opt_level: OptLevel::O1,
+        pipeline: CodegenPipeline::O1,
     };
 
     let compiler = Compiler::new_ephemeral(
