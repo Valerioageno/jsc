@@ -1,11 +1,27 @@
 use std::fmt;
 
-use jsc_ast::swc::ast::{TsKeywordType, TsKeywordTypeKind, TsType, TsTypeAnn};
+use jsc_ast::swc::ast::{TsEntityName, TsKeywordType, TsKeywordTypeKind, TsType, TsTypeAnn};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ty {
     Void,
+    /// Double type, used where possible in place of JsValue for optimizations
+    /// on numeric values
     F64,
+    /// NanBoxed value. When this value is a pointer,
+    /// the allocation/free logic is handled by the GC
+    JsValue,
+    /// This type is meant to be used (for now) by only the compiler
+    /// and represents a raw pointer.
+    ///
+    /// ```ts
+    /// // Example TS code
+    /// declare function ffiFunction(pointer: ptr): void
+    /// ```
+    ///
+    /// This type has nothing to do with Ty::JsValue which is instead
+    /// a NanBoxed value
+    Ptr,
 }
 
 impl fmt::Display for Ty {
@@ -13,6 +29,8 @@ impl fmt::Display for Ty {
         match self {
             Self::Void => write!(f, "void"),
             Self::F64 => write!(f, "f64"),
+            Self::JsValue => write!(f, "jsvalue"),
+            Self::Ptr => write!(f, "ptr"),
         }
     }
 }
@@ -21,6 +39,7 @@ impl From<&TsKeywordType> for Ty {
     fn from(value: &TsKeywordType) -> Self {
         match value.kind {
             TsKeywordTypeKind::TsNumberKeyword => Self::F64,
+            TsKeywordTypeKind::TsAnyKeyword => Self::JsValue,
             _ => Self::Void,
         }
     }
@@ -30,6 +49,11 @@ impl From<&Option<Box<TsTypeAnn>>> for Ty {
     fn from(value: &Option<Box<TsTypeAnn>>) -> Self {
         match value.as_deref().map(|annotation| &*annotation.type_ann) {
             Some(TsType::TsKeywordType(keyword)) => keyword.into(),
+            Some(TsType::TsTypeRef(type_ref)) => match &type_ref.type_name {
+                // Declared new core type `ptr`
+                TsEntityName::Ident(ident) if &*ident.sym == "ptr" => Self::Ptr,
+                _ => Self::Void,
+            },
             _ => Self::Void,
         }
     }

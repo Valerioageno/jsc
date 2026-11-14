@@ -2,10 +2,20 @@ use std::fmt;
 
 use crate::{FuncId, LocalId, Module, ModuleDisplay, Operand};
 
+use super::GlobalId;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Instruction {
-    Call { callee: FuncId, args: Vec<Operand> },
+    /// Call a function
+    Call {
+        callee: FuncId,
+        args: Vec<Operand>,
+        destination: Option<LocalId>,
+    },
+    /// Create a local Value
     LocalBinding { local: LocalId, value: f64 },
+    /// Store a global from within a function
+    StoreGlobal { global: GlobalId, value: Operand },
 }
 
 impl Instruction {
@@ -16,12 +26,25 @@ impl Instruction {
     pub fn new_local_binding(local: LocalId, value: f64) -> Self {
         Self::LocalBinding { local, value }
     }
+
+    pub fn new_store_global(global: GlobalId, value: Operand) -> Self {
+        Self::StoreGlobal { global, value }
+    }
 }
 
 impl fmt::Display for ModuleDisplay<'_, Instruction> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.item() {
-            Instruction::Call { callee, args } => {
+            Instruction::Call {
+                callee,
+                args,
+                destination,
+            } => {
+                if let Some(dest) = destination {
+                    let local = &self.module().locals()[*dest];
+                    write!(f, "local {}: {} = ", local.name(), local.ty())?;
+                }
+
                 let callee = &self.module().functions()[*callee];
 
                 write!(f, "call function {}(", callee.name())?;
@@ -36,6 +59,28 @@ impl fmt::Display for ModuleDisplay<'_, Instruction> {
             Instruction::LocalBinding { local, value } => {
                 let local = &self.module().locals()[*local];
                 writeln!(f, "local {}: {} = {:?}", local.name(), local.ty(), value)
+            }
+            Instruction::StoreGlobal { global, value } => {
+                let global = &self.module().globals()[*global];
+
+                let operand_location = match value {
+                    Operand::Global(_) => "global",
+                    _ => "local",
+                };
+
+                let operand: String = match value {
+                    Operand::Global(id) => self.module().globals()[*id].name().to_string(),
+                    Operand::Local(id) => self.module().locals()[*id].name().to_string(),
+                    Operand::Num(val) => val.to_string(),
+                    Operand::Str(val) => val.clone(),
+                };
+
+                writeln!(
+                    f,
+                    "global {} = store {operand_location} {}",
+                    global.name(),
+                    operand
+                )
             }
         }
     }

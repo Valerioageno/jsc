@@ -3,10 +3,12 @@ use std::fmt;
 use crate::{GlobalId, LocalId, Module, ModuleDisplay};
 
 /// An instruction input
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Operand {
     Global(GlobalId),
     Local(LocalId),
+    Num(f64),
+    Str(String),
 }
 
 impl Operand {
@@ -20,6 +22,8 @@ impl fmt::Display for ModuleDisplay<'_, Operand> {
         match self.item() {
             Operand::Global(id) => write!(f, "global {}", self.module().globals()[*id].name()),
             Operand::Local(id) => write!(f, "local {}", self.module().locals()[*id].name()),
+            Operand::Num(value) => write!(f, "{:?}", value),
+            Operand::Str(value) => write!(f, "\"{}\"", value),
         }
     }
 }

@@ -20,8 +20,10 @@ impl<'llvm> ModuleCodegen<'llvm> {
 
     pub(crate) fn convert_type_into_llvm_type(&self, ty: &Ty) -> Type<'llvm> {
         match ty {
-            jsc_ir::Ty::F64 => self.llvm_module().type_f64(),
+            // Objects in LLVM are NanBoxed f64 pointers
+            jsc_ir::Ty::F64 | jsc_ir::Ty::JsValue => self.llvm_module().type_f64(),
             jsc_ir::Ty::Void => self.llvm_module().type_void(),
+            jsc_ir::Ty::Ptr => self.llvm_module().type_ptr(self.llvm_module().type_i8()),
         }
     }
 }

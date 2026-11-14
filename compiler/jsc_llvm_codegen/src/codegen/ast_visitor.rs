@@ -399,6 +399,7 @@ impl<'ast, 'llvm> AstVisitor<'ast, CodegenResult<Value<'llvm>>, CodegenResult<Ty
         match keyword_type.kind {
             ast::TsKeywordTypeKind::TsVoidKeyword => Ok(self.module.type_void()),
             ast::TsKeywordTypeKind::TsNumberKeyword => Ok(self.module.type_f64()),
+            ast::TsKeywordTypeKind::TsAnyKeyword => Ok(self.module.type_f64()),
             _ => {
                 todo!(
                     "visit_ts_keyword_type not implemented for this type {:?}",
