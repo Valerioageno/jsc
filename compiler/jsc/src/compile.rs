@@ -8,6 +8,7 @@ use jsc_llvm_codegen::codegen::CodeGen;
 use jsc_llvm_codegen::memory_buffer::MemoryBuffer;
 use jsc_llvm_codegen::module::Module;
 use jsc_llvm_codegen::target_machine::{TargetMachine, init_targets};
+use jsc_llvm_codegen::{IrCodegen, ModuleCodegenCompileErr};
 use jsc_static_analyzer::{StaticAnalysisArtifacts, StaticAnalysisError, StaticAnalyzer};
 use std::fmt;
 use std::path::PathBuf;
@@ -23,6 +24,13 @@ pub enum CompilationError {
     FaieldToLink,
     FailedToBuildModuleGraph,
     FailedStaticAnalysis,
+    FailedToGenerateLLVMIR,
+}
+
+impl From<ModuleCodegenCompileErr> for CompilationError {
+    fn from(_: ModuleCodegenCompileErr) -> Self {
+        CompilationError::FailedToGenerateLLVMIR
+    }
 }
 
 impl From<ModuleGraphError> for CompilationError {
@@ -47,6 +55,7 @@ impl CompilationError {
             Self::FailedToGenerateFile => "Failed to generate file",
             Self::FaieldToLink => "Failed to link object files",
             Self::FailedStaticAnalysis => "Failed static analysis",
+            Self::FailedToGenerateLLVMIR => "Failed to generate LLVM IR",
         }
     }
 }
@@ -67,6 +76,8 @@ pub struct Compiler {
     source: String,
     /// The codegen related options
     codegen: CodegenArgs,
+    /// Print debug info
+    debug: bool,
 }
 
 impl Compiler {
@@ -105,6 +116,7 @@ impl Compiler {
             executable_name,
             source,
             codegen: config.codegen.clone(),
+            debug: config.debug,
         }
     }
 
@@ -124,6 +136,7 @@ impl Compiler {
             executable_name: "app".to_string(),
             source,
             codegen,
+            debug: false,
         }
     }
 
@@ -207,7 +220,70 @@ impl Compiler {
                 let StaticAnalysisArtifacts { symbol_table } =
                     StaticAnalyzer::new(&program, source_map.clone(), &handler).analyze()?;
 
-                let _ = IrBuilder::new(&program, &symbol_table).build();
+                if self.debug {
+                    dbg!(&symbol_table.dump());
+                }
+
+                let ir = IrBuilder::new(&program, &symbol_table).build();
+
+                if self.debug {
+                    println!("{ir}")
+                }
+
+                let mut llvm_codegen = IrCodegen::new(&ir);
+
+                init_targets();
+
+                llvm_codegen.compile()?;
+
+                let mut buffer = MemoryBuffer::default();
+                let target_machine = TargetMachine::new(
+                    c"x86_64-unknown-linux-musl".into(),
+                    c"raptorlake".into(),
+                    c"".into(),
+                );
+
+                llvm_codegen
+                    .run_optimization_passes(&target_machine, self.codegen.opt_level.into());
+
+                llvm_codegen.compile_to_obj(&mut buffer, target_machine);
+
+                if !self.output_folder.exists()
+                    && let Err(_e) = std::fs::create_dir(&self.output_folder)
+                {
+                    return Err(CompilationError::FailedToCreateDistFolder);
+                }
+
+                self.generate_runtime_source()?;
+
+                let tmp_dir = self.output_folder.join("tmp");
+
+                if let Err(_e) = std::fs::write(tmp_dir.join("program.o"), buffer.bytes()) {
+                    return Err(CompilationError::FailedToGenerateFile);
+                }
+
+                let out_file = self.output_folder.join(&self.executable_name);
+
+                if jsc_linker::link_elf(vec![
+                    "ld.lld",
+                    "-static",
+                    "-nostdlib",
+                    &format!("{RUST_RUNTIME_LIBS_PATH}/crt1.o"),
+                    &format!("{RUST_RUNTIME_LIBS_PATH}/crti.o"),
+                    &tmp_dir.join("runtime.a").to_string_lossy(),
+                    &tmp_dir.join("program.o").to_string_lossy(),
+                    &format!("{RUST_RUNTIME_LIBS_PATH}/crtn.o"),
+                    // TODO: Let JSC load the correct lib archives
+                    &format!("{RUST_RUNTIME_LIBS_PATH}/libc.a"),
+                    &format!("{RUST_RUNTIME_LIBS_PATH}/libunwind.a"),
+                    "/usr/lib/gcc/x86_64-linux-gnu/12/libgcc.a",
+                    "-o",
+                    &out_file.to_string_lossy(),
+                ])
+                .is_err()
+                {
+                    return Err(CompilationError::FaieldToLink);
+                };
             }
         }
 

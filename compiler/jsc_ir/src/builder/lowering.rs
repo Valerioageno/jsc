@@ -2,7 +2,6 @@ use jsc_ast::swc::ast::{
     CallExpr, Decl, Expr, ExprStmt, FunctionBody, Lit, ObjectLit, PropName, PropOrSpread, Stmt,
     VarDecl,
 };
-use jsc_ast::swc::transform_base::rename::RenamedVariable;
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::ScopeKind;
 
@@ -27,22 +26,28 @@ fn as_key_value(prop: &PropOrSpread) -> Option<(String, &Expr)> {
 }
 
 impl IrBuilder<'_> {
-    pub(crate) fn lower_call(&self, ctx: &FnCtx, call: &CallExpr) -> Option<Instruction> {
+    pub(crate) fn lower_call(&mut self, ctx: &mut FnCtx, call: &CallExpr) -> Option<Instruction> {
         let callee_ident = call.callee.as_expr()?.as_ident()?;
         let callee_symbol = self
             .symbol_table
-            .get_symbol_by_ast_id(callee_ident.sym.to_id())?;
+            .get_symbol_by_ast_id(callee_ident.to_id())?;
         let callee = *self.functions.get(&callee_symbol.id())?;
 
         let args = call
             .args
             .iter()
-            .map(|arg| {
-                let ident = arg.expr.as_ident()?;
-                let symbol = self.symbol_table.get_symbol_by_ast_id(ident.sym.to_id())?;
-                ctx.local(symbol.id())
-                    .map(Operand::Local)
-                    .or_else(|| self.globals.get(&symbol.id()).copied().map(Operand::Global))
+            .map(|arg| match &*arg.expr {
+                Expr::Ident(ident) => {
+                    let symbol = self.symbol_table.get_symbol_by_ast_id(ident.to_id())?;
+                    ctx.local(symbol.id())
+                        .map(Operand::Local)
+                        .or_else(|| self.globals.get(&symbol.id()).copied().map(Operand::Global))
+                }
+                expr => match self.lower_expr(ctx, expr) {
+                    LoweredExpr::Const(n) => Some(Operand::Num(n)),
+                    LoweredExpr::Value(op, _) => Some(op),
+                    LoweredExpr::Unsupported => None,
+                },
             })
             .collect::<Option<Vec<_>>>()?;
 

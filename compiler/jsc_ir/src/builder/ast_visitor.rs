@@ -1,4 +1,3 @@
-use jsc_ast::swc::transform_base::rename::RenamedVariable;
 use jsc_ast::swc::visit::Visit;
 
 use crate::{IrBuilder, Terminator};
@@ -30,9 +29,7 @@ impl Visit for IrBuilder<'_> {
     }
 
     fn visit_fn_decl(&mut self, node: &jsc_ast::swc::ast::FnDecl) {
-        let symbol = self
-            .symbol_table
-            .get_symbol_by_ast_id(node.ident.sym.to_id());
+        let symbol = self.symbol_table.get_symbol_by_ast_id(node.ident.to_id());
 
         if let Some(sym) = symbol
             && sym.is_referenced()

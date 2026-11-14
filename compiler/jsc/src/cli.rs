@@ -76,7 +76,7 @@ impl TryFrom<&str> for CodegenPipeline {
         match value {
             "O1" => Ok(CodegenPipeline::O1),
             "O2" => Ok(CodegenPipeline::O2),
-            _ => Err(format!("Invalid p pipeline: {value}")),
+            _ => Err(format!("Invalid pipeline: {value}")),
         }
     }
 }
@@ -90,7 +90,7 @@ impl From<CodegenPipeline> for String {
     }
 }
 
-#[derive(Debug, Args, Clone)]
+#[derive(Debug, Args, Clone, Default)]
 pub struct CodegenArgs {
     /// Set the optimization level for code generation (O1, O2, O3).
     pub opt_level: OptLevel,
@@ -111,30 +111,29 @@ pub struct CompileArgs {
     /// Configure the codegen options
     #[arg(short = 'C', long = "codegen", value_parser = parse_codegen_option, default_value = "opt-level=O1")]
     pub codegen: CodegenArgs,
+
+    /// Print IR results on std output
+    #[arg(short = 'D', long)]
+    pub debug: bool,
 }
 
 /// Custom parser for `-C` options
 fn parse_codegen_option(s: &str) -> Result<CodegenArgs, String> {
-    let parts: Vec<&str> = s.split('=').collect();
-    if parts.len() != 2 {
-        return Err("Expected format: -C opt-level=<value>".to_string());
-    }
+    let mut args = CodegenArgs::default();
 
-    let key = parts[0];
-    let value = parts[1];
+    for part in s.split(',') {
+        let (key, value) = part
+            .split_once('=')
+            .ok_or("Expected format: -C opt-level=<value>,pipeline=<value>")?;
 
-    match key {
-        "opt-level" => {
-            let opt_level = OptLevel::try_from(value)?;
-            let pipeline = CodegenPipeline::try_from(value)?;
-
-            Ok(CodegenArgs {
-                opt_level,
-                pipeline,
-            })
+        match key {
+            "opt-level" => args.opt_level = OptLevel::try_from(value)?,
+            "pipeline" => args.pipeline = CodegenPipeline::try_from(value)?,
+            _ => return Err(format!("Unknown codegen option: {key}")),
         }
-        _ => Err(format!("Unknown codegen option: {key}")),
     }
+
+    Ok(args)
 }
 
 /// Compile the given file using the provided configuration
