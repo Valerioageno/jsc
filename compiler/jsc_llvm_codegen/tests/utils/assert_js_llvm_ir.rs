@@ -32,6 +32,7 @@ fn normalize(text: &str) -> String {
                 .any(|prefix| line.starts_with(prefix))
         })
         .filter(|line| !prelude.contains(line))
+        .filter(|line| !line.starts_with("//"))
         .collect::<Vec<_>>()
         .join("\n")
 }
