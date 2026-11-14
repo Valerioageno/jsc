@@ -5,8 +5,11 @@
 /// source: this enum only holds the names used to look them up.
 #[derive(Hash, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PreludeFn {
+    /// Returns the global `proto` object
     GetGlobalProto,
+    /// Allocate memory and init an empty `{ }` JS object
     AllocObject,
+    /// Adds a key to an already allocated JS object
     SetObjectField,
 }
 

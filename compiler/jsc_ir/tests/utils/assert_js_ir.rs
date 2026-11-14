@@ -21,6 +21,7 @@ fn normalize(text: &str) -> String {
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .filter(|line| !line.starts_with("declare function gc_"))
+        .filter(|line| !line.starts_with("//"))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -50,5 +51,11 @@ pub fn assert_js_ir(source: &str, expected_ir: &str) {
 
     let ir = IrBuilder::new(&program, &artifacts.symbol_table).build();
 
-    assert_eq!(normalize(&ir.to_string()), normalize(expected_ir));
+    let actual = normalize(&ir.to_string());
+    let expected = normalize(expected_ir);
+
+    // Printed with `{}` instead of `assert_eq!`'s `{:?}` so lines stay readable
+    if actual != expected {
+        panic!("JSC IR mismatch\n\n--- actual ---\n{actual}\n\n--- expected ---\n{expected}\n");
+    }
 }
