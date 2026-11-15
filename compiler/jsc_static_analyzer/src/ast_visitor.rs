@@ -145,6 +145,9 @@ impl<'a> Visit for StaticAnalyzer<'a> {
                 jsc_ast::swc::ast::Expr::Ident(ident) => {
                     let _ = self.symbol_table.add_reference(ident.sym.to_string());
                 }
+                jsc_ast::swc::ast::Expr::Member(member_expr) => {
+                    self.visit_member_expr(&member_expr);
+                }
                 jsc_ast::swc::ast::Expr::Call(_expr) => {}
                 _ => {}
             },

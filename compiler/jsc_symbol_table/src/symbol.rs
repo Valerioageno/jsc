@@ -12,6 +12,7 @@ pub enum SymbolKind {
     ValueFunction,
     ObjIdent,
     TsType,
+    FunctionArgument,
 }
 
 impl fmt::Display for SymbolKind {
@@ -21,6 +22,7 @@ impl fmt::Display for SymbolKind {
             SymbolKind::ValueFunction => write!(f, "Function"),
             SymbolKind::TsType => write!(f, "Type"),
             SymbolKind::ObjIdent => write!(f, "Object"),
+            SymbolKind::FunctionArgument => write!(f, "Argument"),
         }
     }
 }
