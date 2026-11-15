@@ -2,4 +2,4 @@
 
 mod analyze;
 
-pub use analyze::{analyze, analyze_errors, analyze_warnings};
+pub use analyze::{analyze, analyze_errors, analyze_modules, analyze_warnings};

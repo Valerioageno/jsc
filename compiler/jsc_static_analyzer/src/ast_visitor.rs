@@ -37,6 +37,16 @@ impl<'a> Visit for StaticAnalyzer<'a> {
         }
     }
 
+    fn visit_module_decl(&mut self, node: &jsc_ast::swc::ast::ModuleDecl) {
+        match node {
+            jsc_ast::swc::ast::ModuleDecl::ExportNamed(_) => {}
+            jsc_ast::swc::ast::ModuleDecl::ExportDecl(export_decl) => {
+                self.visit_export_decl(export_decl)
+            }
+            _ => {}
+        }
+    }
+
     fn visit_stmts(&mut self, node: &[jsc_ast::swc::ast::Stmt]) {
         for stmt in node {
             self.visit_stmt(stmt);
@@ -47,6 +57,11 @@ impl<'a> Visit for StaticAnalyzer<'a> {
         match node {
             jsc_ast::swc::ast::Stmt::Decl(decl) => self.visit_decl(decl),
             jsc_ast::swc::ast::Stmt::Expr(expr_stmt) => self.visit_expr_stmt(expr_stmt),
+            jsc_ast::swc::ast::Stmt::Return(ret) => {
+                if let Some(arg) = &ret.arg {
+                    self.visit_expr(arg);
+                }
+            }
             _ => {}
         }
     }
@@ -81,6 +96,10 @@ impl<'a> Visit for StaticAnalyzer<'a> {
 
     fn visit_object_lit(&mut self, node: &jsc_ast::swc::ast::ObjectLit) {
         self.visit_object_lit_with_owner(node, None);
+    }
+
+    fn visit_export_decl(&mut self, node: &jsc_ast::swc::ast::ExportDecl) {
+        self.visit_decl(&node.decl);
     }
 
     fn visit_prop_or_spread(&mut self, node: &jsc_ast::swc::ast::PropOrSpread) {
@@ -122,11 +141,13 @@ impl<'a> Visit for StaticAnalyzer<'a> {
 
     fn visit_call_expr(&mut self, node: &CallExpr) {
         match &node.callee {
-            jsc_ast::swc::ast::Callee::Expr(expr) => {
-                if let Some(ident) = expr.clone().ident() {
+            jsc_ast::swc::ast::Callee::Expr(expr) => match *expr.clone() {
+                jsc_ast::swc::ast::Expr::Ident(ident) => {
                     let _ = self.symbol_table.add_reference(ident.sym.to_string());
                 }
-            }
+                jsc_ast::swc::ast::Expr::Call(_expr) => {}
+                _ => {}
+            },
             jsc_ast::swc::ast::Callee::Super(_) => {}
             _ => {}
         }
@@ -153,7 +174,6 @@ impl<'a> Visit for StaticAnalyzer<'a> {
         match node {
             jsc_ast::swc::ast::Decl::Var(var_decl) => self.visit_var_decl(var_decl),
             jsc_ast::swc::ast::Decl::Fn(fn_decl) => self.visit_fn_decl(fn_decl),
-            jsc_ast::swc::ast::Decl::Class(_) => {}
             _ => {}
         }
     }
@@ -162,12 +182,26 @@ impl<'a> Visit for StaticAnalyzer<'a> {
         self.symbol_table
             .declare_ident(&node.ident, SymbolKind::ValueFunction);
 
-        self.visit_function(&node.function);
-    }
-
-    fn visit_function(&mut self, node: &jsc_ast::swc::ast::Function) {
         self.symbol_table.enter_scope(ScopeKind::Function);
-        if let Some(body) = &node.body {
+
+        for param in &node.function.params {
+            match &param.pat {
+                jsc_ast::swc::ast::Pat::Ident(param_ident) => {
+                    self.symbol_table
+                        .declare_ident(param_ident, SymbolKind::FunctionArgument);
+
+                    // If the function is just declared, all the arguments are automatically marked
+                    // as referenced
+                    if node.declare {
+                        let _ = self.symbol_table.add_reference(param_ident.sym.to_string());
+                    }
+                }
+                jsc_ast::swc::ast::Pat::Array(_) => {}
+                _ => {}
+            }
+        }
+
+        if let Some(body) = &node.function.body {
             self.visit_function_body(body);
         }
         self.symbol_table.leave_scope();
@@ -194,8 +228,6 @@ impl<'a> Visit for StaticAnalyzer<'a> {
             }
         }
     }
-
-    fn visit_module_decl(&mut self, _node: &jsc_ast::swc::ast::ModuleDecl) {}
 
     fn visit_var_declarator(&mut self, node: &jsc_ast::swc::ast::VarDeclarator) {
         if let Some(name) = node.name.as_ident() {
