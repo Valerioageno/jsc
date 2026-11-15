@@ -32,13 +32,15 @@ pub fn assert_js_ir(source: &str, expected_ir: &str) {
 
     let parser = Parser::new(source_map.clone(), &handler);
 
-    let prelude = parser
+    let mut prelude = parser
         .parse_module_with_source(PRELUDE.0, PRELUDE.1)
         .expect("prelude should parse");
 
-    let module = parser
+    let mut module = parser
         .parse_module_with_source("test.js", source)
         .expect("source should parse");
+
+    jsc_ast::resolve_modules([&mut prelude, &mut module]);
 
     let program = Program::new(vec![
         (PRELUDE.0.to_string(), prelude),

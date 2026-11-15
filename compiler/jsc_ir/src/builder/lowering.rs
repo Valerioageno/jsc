@@ -28,9 +28,7 @@ fn as_key_value(prop: &PropOrSpread) -> Option<(String, &Expr)> {
 impl IrBuilder<'_> {
     pub(crate) fn lower_call(&mut self, ctx: &mut FnCtx, call: &CallExpr) -> Option<Instruction> {
         let callee_ident = call.callee.as_expr()?.as_ident()?;
-        let callee_symbol = self
-            .symbol_table
-            .get_symbol_by_ast_id(callee_ident.to_id())?;
+        let callee_symbol = self.symbol_table.symbol_for_ident(callee_ident)?;
         let callee = *self.functions.get(&callee_symbol.id())?;
 
         let args = call
@@ -38,7 +36,7 @@ impl IrBuilder<'_> {
             .iter()
             .map(|arg| match &*arg.expr {
                 Expr::Ident(ident) => {
-                    let symbol = self.symbol_table.get_symbol_by_ast_id(ident.to_id())?;
+                    let symbol = self.symbol_table.symbol_for_ident(ident)?;
                     ctx.local(symbol.id())
                         .map(Operand::Local)
                         .or_else(|| self.globals.get(&symbol.id()).copied().map(Operand::Global))

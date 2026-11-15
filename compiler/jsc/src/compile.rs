@@ -221,7 +221,7 @@ impl Compiler {
                     StaticAnalyzer::new(&program, source_map.clone(), &handler).analyze()?;
 
                 if self.debug {
-                    dbg!(&symbol_table.dump());
+                    let _ = &symbol_table.dump();
                 }
 
                 let ir = IrBuilder::new(&program, &symbol_table).build();

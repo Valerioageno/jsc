@@ -1,5 +1,4 @@
 use jsc_ast::swc::ast::CallExpr;
-use jsc_ast::swc::transform_base::rename::RenamedVariable;
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::{ScopeKind, SymbolKind};
 
@@ -103,12 +102,9 @@ impl<'a> Visit for StaticAnalyzer<'a> {
 
     fn visit_key_value_prop(&mut self, node: &jsc_ast::swc::ast::KeyValueProp) {
         let key_symbol = match &node.key {
-            jsc_ast::swc::ast::PropName::Ident(key) => Some(self.symbol_table.declare_value(
-                key.sym.to_string(),
-                SymbolKind::ObjIdent,
-                key.span,
-                key.sym.to_id(),
-            )),
+            jsc_ast::swc::ast::PropName::Ident(key) => {
+                Some(self.symbol_table.declare_property(&key.sym, key.span))
+            }
             _ => None,
         };
 
@@ -121,12 +117,7 @@ impl<'a> Visit for StaticAnalyzer<'a> {
     }
 
     fn visit_ident_name(&mut self, node: &jsc_ast::swc::ast::IdentName) {
-        self.symbol_table.declare_value(
-            node.sym.to_string(),
-            SymbolKind::ObjIdent,
-            node.span,
-            node.sym.to_id(),
-        );
+        self.symbol_table.declare_property(&node.sym, node.span);
     }
 
     fn visit_call_expr(&mut self, node: &CallExpr) {
@@ -168,12 +159,8 @@ impl<'a> Visit for StaticAnalyzer<'a> {
     }
 
     fn visit_fn_decl(&mut self, node: &jsc_ast::swc::ast::FnDecl) {
-        self.symbol_table.declare_value(
-            node.ident.sym.to_string(),
-            SymbolKind::ValueFunction,
-            node.ident.span,
-            node.ident.to_id(),
-        );
+        self.symbol_table
+            .declare_ident(&node.ident, SymbolKind::ValueFunction);
 
         self.visit_function(&node.function);
     }
@@ -193,12 +180,8 @@ impl<'a> Visit for StaticAnalyzer<'a> {
     fn visit_var_decl(&mut self, node: &jsc_ast::swc::ast::VarDecl) {
         for declaration in &node.decls {
             let owner = declaration.name.as_ident().map(|name| {
-                self.symbol_table.declare_value(
-                    name.sym.to_string(),
-                    SymbolKind::ValueVar,
-                    declaration.span,
-                    name.to_id(),
-                )
+                self.symbol_table
+                    .declare_ident(&name.id, SymbolKind::ValueVar)
             });
 
             if let Some(expr) = &declaration.init {
@@ -216,12 +199,8 @@ impl<'a> Visit for StaticAnalyzer<'a> {
 
     fn visit_var_declarator(&mut self, node: &jsc_ast::swc::ast::VarDeclarator) {
         if let Some(name) = node.name.as_ident() {
-            self.symbol_table.declare_value(
-                name.to_string(),
-                SymbolKind::ValueVar,
-                node.span,
-                name.to_id(),
-            );
+            self.symbol_table
+                .declare_ident(&name.id, SymbolKind::ValueVar);
         }
     }
 }

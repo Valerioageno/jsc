@@ -1,3 +1,4 @@
+mod binding_key;
 mod reference;
 mod scope;
 mod symbol;

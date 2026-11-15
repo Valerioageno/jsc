@@ -82,7 +82,7 @@ impl<'a> IrBuilder<'a> {
 
     pub(crate) fn is_symbol_reference(&self, ident: &Ident) -> Option<Symbol> {
         self.symbol_table
-            .get_symbol_by_ast_id(ident.to_id())
+            .symbol_for_ident(ident)
             .filter(|sym| sym.is_referenced())
     }
 

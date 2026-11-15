@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
-use jsc_ast::swc::ast::Id;
+use jsc_ast::swc::ast::Ident;
 use jsc_ast::swc::common::Span;
-use jsc_ast::swc::transform_base::rename::RenamedVariable;
 
+use crate::binding_key::BindingKey;
 use crate::reference::Reference;
 use crate::scope::{Scope, ScopeId, ScopeKind};
 use crate::symbol::{Symbol, SymbolId, SymbolKind};
@@ -12,22 +12,13 @@ pub enum SymbolLookupError {
     CantFindSymbolInThisScope,
 }
 
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
-pub struct AstId(String);
-
-impl From<Id> for AstId {
-    fn from(value: Id) -> Self {
-        Self(format!("{}{:?}", value.0, value.1))
-    }
-}
-
 #[derive(Debug, Clone)]
 pub struct SymbolTable {
     symbols: Vec<Symbol>,
     scopes: Vec<Scope>,
     references: Vec<Reference>,
     current_scope: ScopeId,
-    ast_map: HashMap<AstId, SymbolId>,
+    bindings: HashMap<BindingKey, SymbolId>,
 }
 
 impl SymbolTable {
@@ -39,12 +30,12 @@ impl SymbolTable {
             scopes: scopes.clone(),
             references: Vec::new(),
             current_scope: ScopeId(scopes.len() - 1),
-            ast_map: HashMap::new(),
+            bindings: HashMap::new(),
         }
     }
 
-    pub fn get_symbol_by_ast_id(&self, id: Id) -> Option<Symbol> {
-        let symbol_id = self.ast_map.get(&id.to_id().into())?;
+    pub fn symbol_for_ident(&self, ident: &Ident) -> Option<Symbol> {
+        let symbol_id = self.bindings.get(&BindingKey::from(ident))?;
         Some(self.symbols[symbol_id.0].clone())
     }
 
@@ -74,12 +65,25 @@ impl SymbolTable {
         self.scopes[id.0].clone()
     }
 
-    pub fn declare_value(
+    pub fn declare_ident(&mut self, ident: &Ident, kind: SymbolKind) -> SymbolId {
+        self.declare(
+            ident.sym.to_string(),
+            kind,
+            ident.span,
+            Some(BindingKey::from(ident)),
+        )
+    }
+
+    pub fn declare_property(&mut self, name: &str, span: Span) -> SymbolId {
+        self.declare(name.to_string(), SymbolKind::ObjIdent, span, None)
+    }
+
+    pub(crate) fn declare(
         &mut self,
         name: String,
         kind: SymbolKind,
         span: Span,
-        id: Id,
+        key: Option<BindingKey>,
     ) -> SymbolId {
         let symbol_id = SymbolId(self.symbols.len());
 
@@ -95,7 +99,9 @@ impl SymbolTable {
             .value_bindings
             .insert(name, symbol_id);
 
-        self.ast_map.insert(id.into(), symbol_id);
+        if let Some(key) = key {
+            self.bindings.insert(key, symbol_id);
+        }
 
         symbol_id
     }
@@ -297,11 +303,11 @@ mod tests {
     fn it_add_a_reference_to_an_existing_symbol() {
         let mut st = SymbolTable::new();
 
-        st.declare_value(
+        st.declare(
             "variableName".to_string(),
             SymbolKind::ValueVar,
             Span::dummy(),
-            Id::default(),
+            None,
         );
 
         let new_ref = st.add_reference("variableName".to_string());
@@ -322,11 +328,11 @@ mod tests {
     fn it_finds_a_symbol_declared_in_an_outer_scope() {
         let mut st = SymbolTable::new();
 
-        st.declare_value(
+        st.declare(
             "variableName".to_string(),
             SymbolKind::ValueVar,
             Span::dummy(),
-            Id::default(),
+            None,
         );
 
         st.enter_scope(ScopeKind::Block);
@@ -340,20 +346,20 @@ mod tests {
     fn it_picks_the_symbol_declared_in_the_inner_scope_when_shadowed() {
         let mut st = SymbolTable::new();
 
-        st.declare_value(
+        st.declare(
             "variableName".to_string(),
             SymbolKind::ValueVar,
             Span::dummy(),
-            Id::default(),
+            None,
         );
 
         st.enter_scope(ScopeKind::Block);
 
-        let inner_symbol = st.declare_value(
+        let inner_symbol = st.declare(
             "variableName".to_string(),
             SymbolKind::ValueFunction,
             Span::dummy(),
-            Id::default(),
+            None,
         );
 
         let new_ref = st.add_reference("variableName".to_string());
@@ -397,11 +403,11 @@ mod tests {
     fn it_marks_the_symbol_as_referenced_when_adding_a_reference() {
         let mut st = SymbolTable::new();
 
-        st.declare_value(
+        st.declare(
             "variableName".to_string(),
             SymbolKind::ValueVar,
             Span::dummy(),
-            Id::default(),
+            None,
         );
 
         assert_eq!(st.symbols_where(|symbol| symbol.is_referenced()).count(), 0);
@@ -420,11 +426,11 @@ mod tests {
     fn it_records_a_single_reference_and_marks_the_symbol_as_referenced() {
         let mut st = SymbolTable::new();
 
-        let symbol = st.declare_value(
+        let symbol = st.declare(
             "variableName".to_string(),
             SymbolKind::ValueVar,
             Span::dummy(),
-            Id::default(),
+            None,
         );
 
         st.record_reference("variableName", symbol);
@@ -440,29 +446,25 @@ mod tests {
     fn it_marks_every_symbol_of_a_deeply_nested_path_as_referenced() {
         let mut st = SymbolTable::new();
 
-        let object_symbol = st.declare_value(
-            "obj".to_string(),
-            SymbolKind::ValueVar,
-            Span::dummy(),
-            Id::default(),
-        );
+        let object_symbol =
+            st.declare("obj".to_string(), SymbolKind::ValueVar, Span::dummy(), None);
         let object_scope = st.enter_scope(ScopeKind::Object);
         st.symbols[object_symbol.0].set_child_scope(object_scope);
 
-        let field_symbol = st.declare_value(
+        let field_symbol = st.declare(
             "field1".to_string(),
             SymbolKind::ObjIdent,
             Span::dummy(),
-            Id::default(),
+            None,
         );
         let field_scope = st.enter_scope(ScopeKind::Object);
         st.symbols[field_symbol.0].set_child_scope(field_scope);
 
-        let nested_symbol = st.declare_value(
+        let nested_symbol = st.declare(
             "nested".to_string(),
             SymbolKind::ObjIdent,
             Span::dummy(),
-            Id::default(),
+            None,
         );
 
         st.leave_scope();
