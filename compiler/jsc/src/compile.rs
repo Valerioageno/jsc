@@ -160,7 +160,7 @@ impl Compiler {
         let program = ModuleGraph::new(&self.source, source_map.clone(), &handler)?.jsc_program();
 
         match self.codegen.pipeline {
-            CodegenPipeline::O1 => {
+            CodegenPipeline::V1 => {
                 init_targets();
                 let llvm_module = Module::new();
                 let mut codegen = CodeGen::new(&llvm_module);
@@ -216,7 +216,7 @@ impl Compiler {
                     return Err(CompilationError::FaieldToLink);
                 };
             }
-            CodegenPipeline::O2 => {
+            CodegenPipeline::V2 => {
                 let StaticAnalysisArtifacts { symbol_table } =
                     StaticAnalyzer::new(&program, source_map.clone(), &handler).analyze()?;
 

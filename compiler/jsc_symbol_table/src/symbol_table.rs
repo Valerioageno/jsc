@@ -106,6 +106,13 @@ impl SymbolTable {
         symbol_id
     }
 
+    /// Declare a namespace in the current scope whose members live in `scope`
+    pub fn declare_namespace(&mut self, name: &str, span: Span, scope: ScopeId) -> SymbolId {
+        let id = self.declare(name.to_string(), SymbolKind::Namespace, span, None);
+        self.symbols[id.0].set_child_scope(scope);
+        id
+    }
+
     pub fn declare_type(&mut self, name: String, kind: SymbolKind, span: Span) -> SymbolId {
         let symbol_id = SymbolId(self.symbols.len());
 
@@ -178,7 +185,7 @@ impl SymbolTable {
     pub fn prelude_symbol(&self, name: &str) -> Option<SymbolId> {
         self.scopes
             .iter()
-            .filter(|scope| scope.kind() == ScopeKind::PreludeModule)
+            .filter(|scope| scope.kind() == ScopeKind::PreludeNamespace)
             .find_map(|scope| scope.value_bindings.get(name).copied())
     }
 

@@ -64,9 +64,9 @@ impl From<OptLevel> for String {
 pub enum CodegenPipeline {
     /// AST -> LLVM IR -> exe
     #[default]
-    O1,
+    V1,
     /// AST -> Analysis -> IR -> LLVM IR -> exe
-    O2,
+    V2,
 }
 
 impl TryFrom<&str> for CodegenPipeline {
@@ -74,8 +74,8 @@ impl TryFrom<&str> for CodegenPipeline {
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         match value {
-            "O1" => Ok(CodegenPipeline::O1),
-            "O2" => Ok(CodegenPipeline::O2),
+            "V1" => Ok(CodegenPipeline::V1),
+            "V2" => Ok(CodegenPipeline::V2),
             _ => Err(format!("Invalid pipeline: {value}")),
         }
     }
@@ -84,8 +84,8 @@ impl TryFrom<&str> for CodegenPipeline {
 impl From<CodegenPipeline> for String {
     fn from(pipeline: CodegenPipeline) -> Self {
         match pipeline {
-            CodegenPipeline::O1 => "O1".to_string(),
-            CodegenPipeline::O2 => "O2".to_string(),
+            CodegenPipeline::V1 => "V1".to_string(),
+            CodegenPipeline::V2 => "V2".to_string(),
         }
     }
 }
@@ -94,7 +94,8 @@ impl From<CodegenPipeline> for String {
 pub struct CodegenArgs {
     /// Set the optimization level for code generation (O1, O2, O3).
     pub opt_level: OptLevel,
-    /// Set the used compilation pipeline. Used for development
+    /// Set the used compilation pipeline. Used for test different compilation pipelines during
+    /// development
     pub pipeline: CodegenPipeline,
 }
 

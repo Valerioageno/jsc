@@ -7,19 +7,22 @@ use crate::static_analyzer::StaticAnalyzer;
 
 impl<'a> Visit for StaticAnalyzer<'a> {
     fn visit_module(&mut self, node: &jsc_ast::swc::ast::Module) {
-        let filename = self.source_map.span_to_filename(node.span);
+        let filename = self.source_map.span_to_filename(node.span).to_string();
+        let prelude_name = filename.strip_prefix("jsc://").map(str::to_string);
 
-        let is_prelude = filename.to_string().starts_with("jsc://");
-
-        if is_prelude {
-            self.symbol_table.enter_scope(ScopeKind::PreludeModule);
+        let scope = self.symbol_table.enter_scope(if prelude_name.is_some() {
+            ScopeKind::PreludeNamespace
         } else {
-            self.symbol_table.enter_scope(ScopeKind::Module);
-        }
+            ScopeKind::Module
+        });
 
         self.visit_module_items(&node.body);
 
         self.symbol_table.leave_scope();
+
+        if let Some(name) = prelude_name {
+            self.symbol_table.declare_namespace(&name, node.span, scope);
+        }
     }
 
     fn visit_module_items(&mut self, node: &[jsc_ast::swc::ast::ModuleItem]) {

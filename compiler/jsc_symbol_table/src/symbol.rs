@@ -13,6 +13,7 @@ pub enum SymbolKind {
     ObjIdent,
     TsType,
     FunctionArgument,
+    Namespace,
 }
 
 impl fmt::Display for SymbolKind {
@@ -23,6 +24,7 @@ impl fmt::Display for SymbolKind {
             SymbolKind::TsType => write!(f, "Type"),
             SymbolKind::ObjIdent => write!(f, "Object"),
             SymbolKind::FunctionArgument => write!(f, "Argument"),
+            SymbolKind::Namespace => write!(f, "Namespace"),
         }
     }
 }

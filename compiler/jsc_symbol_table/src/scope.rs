@@ -9,7 +9,7 @@ pub struct ScopeId(pub usize);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScopeKind {
     GlobalScope,
-    PreludeModule,
+    PreludeNamespace,
     Module,
     Function,
     Block,
@@ -20,7 +20,7 @@ impl fmt::Display for ScopeKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             ScopeKind::GlobalScope => write!(f, "GlobalScope"),
-            ScopeKind::PreludeModule => write!(f, "PreludeModule"),
+            ScopeKind::PreludeNamespace => write!(f, "PreludeNamespace"),
             ScopeKind::Module => write!(f, "Module"),
             ScopeKind::Function => write!(f, "Function"),
             ScopeKind::Block => write!(f, "Block"),

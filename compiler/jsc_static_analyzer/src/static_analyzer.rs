@@ -2,7 +2,7 @@ use jsc_ast::Program;
 use jsc_ast::swc::common::Span;
 use jsc_ast::swc::common::{SourceMap, errors::Handler, sync::Lrc};
 use jsc_ast::swc::visit::Visit;
-use jsc_symbol_table::{ScopeKind, SymbolTable};
+use jsc_symbol_table::{ScopeKind, SymbolKind, SymbolTable};
 
 pub struct StaticAnalyzer<'a> {
     program: &'a Program,
@@ -43,7 +43,8 @@ impl<'a> StaticAnalyzer<'a> {
 
         for symbol in self.symbol_table.symbols_where(|sym| {
             !sym.is_referenced()
-                && self.symbol_table.scope(sym.scope()).kind() != ScopeKind::PreludeModule
+                && sym.kind() != SymbolKind::Namespace
+                && self.symbol_table.scope(sym.scope()).kind() != ScopeKind::PreludeNamespace
         }) {
             self.warn(
                 symbol.span(),

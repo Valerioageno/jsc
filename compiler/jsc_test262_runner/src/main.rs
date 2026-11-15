@@ -134,7 +134,7 @@ fn run_test(test_file: &Path, harness_source: &str) -> Outcome {
 
     let codegen = CodegenArgs {
         opt_level: OptLevel::O1,
-        pipeline: CodegenPipeline::O1,
+        pipeline: CodegenPipeline::V1,
     };
 
     let compiler = Compiler::new_ephemeral(

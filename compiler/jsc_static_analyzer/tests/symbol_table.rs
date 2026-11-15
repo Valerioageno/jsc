@@ -2,6 +2,17 @@ mod utils;
 
 use jsc_symbol_table::SymbolKind;
 
+const CONSOLE_PRELUDE: (&str, &str) = (
+    "jsc://console",
+    r#"
+    declare function console_log(...args: any[]): void;
+
+    export function log(args: any[]): void {
+        console_log(...args);
+    }
+    "#,
+);
+
 #[test]
 fn it_correctly_record_variables() {
     let artifacts = utils::analyze("const x = 10;").expect("Failed to analyze");
@@ -37,7 +48,11 @@ fn it_marks_only_the_referenced_variable() {
 
 #[test]
 fn it_marks_the_variable_passed_as_argument_as_referenced() {
-    let artifacts = utils::analyze("const x = 10; console.log(x);").expect("Failed to analyze");
+    let artifacts = utils::analyze_modules(&[
+        CONSOLE_PRELUDE,
+        ("test.ts", "const x = 10; console.log(x);"),
+    ])
+    .expect("Failed to analyze");
 
     let x = artifacts
         .symbol_table
@@ -50,8 +65,11 @@ fn it_marks_the_variable_passed_as_argument_as_referenced() {
 
 #[test]
 fn it_marks_the_object_and_the_field_accessed_through_a_member_expression_as_referenced() {
-    let artifacts =
-        utils::analyze("const x = {a: 10, b: 20}; console.log(x.a);").expect("Failed to analyze");
+    let artifacts = utils::analyze_modules(&[
+        CONSOLE_PRELUDE,
+        ("test.ts", "const x = {a: 10, b: 20}; console.log(x.a);"),
+    ])
+    .expect("Failed to analyze");
 
     let x = artifacts
         .symbol_table
