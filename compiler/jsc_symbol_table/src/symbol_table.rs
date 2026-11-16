@@ -54,6 +54,32 @@ impl SymbolTable {
         scope_id
     }
 
+    pub fn resolve_path(&self, path: &[String]) -> Option<SymbolId> {
+        let (first, rest) = path.split_first()?;
+        let mut symbol = self.lookup_value(self.current_scope, first)?;
+
+        for segment in rest {
+            let scope = self.symbols[symbol.0].child_scope()?;
+            symbol = *self.scopes[scope.0].value_bindings.get(segment)?;
+        }
+        Some(symbol)
+    }
+
+    fn lookup_value(&self, from: ScopeId, name: &str) -> Option<SymbolId> {
+        self.scope_chain(from)
+            .find_map(|scope| scope.value_bindings.get(name).copied())
+    }
+
+    fn scope_chain(&self, from: ScopeId) -> impl Iterator<Item = &Scope> + '_ {
+        let mut next = Some(from);
+
+        std::iter::from_fn(move || {
+            let scope = &self.scopes[next?.0];
+            next = scope.parent();
+            Some(scope)
+        })
+    }
+
     pub fn leave_scope(&mut self) {
         let current_scope = self.scopes[self.current_scope.0].clone();
         if let Some(current_scope_parent_id) = current_scope.parent() {
@@ -132,13 +158,8 @@ impl SymbolTable {
     }
 
     fn find_symbol_from_current_scope(&self, name: &str) -> Result<SymbolId, SymbolLookupError> {
-        if let Some(sym) = self
-            .traverse_upward_scopes_until(|scope| scope.value_bindings.contains_key(name))
-            .find_map(|scope| scope.value_bindings.get(name).copied())
-        {
-            return Ok(sym);
-        }
-        Err(SymbolLookupError::CantFindSymbolInThisScope)
+        self.lookup_value(self.current_scope, name)
+            .ok_or(SymbolLookupError::CantFindSymbolInThisScope)
     }
 
     pub fn add_nested_reference(&mut self, path: &[String]) -> Result<(), SymbolLookupError> {
@@ -168,17 +189,9 @@ impl SymbolTable {
     ///
     /// Note: to prevent hoisting missing symbols, declarations must be recorded first
     pub fn add_reference(&mut self, name: String) -> Result<(), SymbolLookupError> {
-        let symbol = {
-            self.traverse_upward_scopes_until(|scope| scope.value_bindings.contains_key(&name))
-                .find_map(|scope| scope.value_bindings.get(&name).copied())
-        };
-
-        if let Some(symbol_id) = symbol {
-            self.record_reference(&name, symbol_id);
-
-            return Ok(());
-        }
-        Err(SymbolLookupError::CantFindSymbolInThisScope)
+        let symbol = self.find_symbol_from_current_scope(&name)?;
+        self.record_reference(&name, symbol);
+        Ok(())
     }
 
     /// The symbol of a value declared at the top level of a prelude module
@@ -204,30 +217,6 @@ impl SymbolTable {
         self.symbols[symbol.0].mark_referenced();
         self.references
             .push(Reference::new(name.to_string(), self.current_scope, symbol));
-    }
-
-    /// Traverse the scopes from `self.current_scope` upward until the predicate condition
-    /// is met
-    fn traverse_upward_scopes_until<'a, P>(
-        &'a self,
-        mut predicate: P,
-    ) -> impl Iterator<Item = &'a Scope> + 'a
-    where
-        P: FnMut(&&Scope) -> bool + 'a,
-    {
-        let mut next = Some(self.current_scope);
-
-        std::iter::from_fn(move || {
-            let id = next?;
-            let scope = &self.scopes[id.0];
-            next = if predicate(&scope) {
-                None
-            } else {
-                scope.parent()
-            };
-
-            Some(scope)
-        })
     }
 
     pub fn symbols_where<P>(&self, predicate: P) -> impl Iterator<Item = &Symbol>

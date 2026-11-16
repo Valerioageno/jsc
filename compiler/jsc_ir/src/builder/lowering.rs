@@ -27,9 +27,17 @@ fn as_key_value(prop: &PropOrSpread) -> Option<(String, &Expr)> {
 
 impl IrBuilder<'_> {
     pub(crate) fn lower_call(&mut self, ctx: &mut FnCtx, call: &CallExpr) -> Option<Instruction> {
-        let callee_ident = call.callee.as_expr()?.as_ident()?;
-        let callee_symbol = self.symbol_table.symbol_for_ident(callee_ident)?;
-        let callee = *self.functions.get(&callee_symbol.id())?;
+        let callee_symbol_id = match call.callee.as_expr()?.as_ref() {
+            Expr::Ident(ident) => self.symbol_table.symbol_for_ident(ident)?.id(),
+            Expr::Member(member) => {
+                let mut path = Vec::new();
+                jsc_ast::utils::collect_member_path(member, &mut path); // same helper the analyzer uses
+                self.symbol_table.resolve_path(&path)?
+            }
+            _ => return None,
+        };
+
+        let callee = *self.functions.get(&callee_symbol_id)?;
 
         let args = call
             .args

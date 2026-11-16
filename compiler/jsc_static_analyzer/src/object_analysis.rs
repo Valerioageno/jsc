@@ -10,26 +10,6 @@ const OBJECT_LITERAL_PRELUDE_FNS: [&str; 3] = [
     "gc_add_key_value_to_obj",
 ];
 
-pub fn collect_member_path(node: &jsc_ast::swc::ast::MemberExpr, path: &mut Vec<String>) -> bool {
-    match &*node.obj {
-        jsc_ast::swc::ast::Expr::Ident(ident) => path.push(ident.sym.to_string()),
-        jsc_ast::swc::ast::Expr::Member(inner) => {
-            if !collect_member_path(inner, path) {
-                return false;
-            }
-        }
-        _ => return false,
-    }
-
-    match &node.prop {
-        jsc_ast::swc::ast::MemberProp::Ident(prop) => {
-            path.push(prop.sym.to_string());
-            true
-        }
-        _ => false,
-    }
-}
-
 impl StaticAnalyzer<'_> {
     pub(crate) fn visit_object_lit_with_owner(
         &mut self,

@@ -1,6 +1,6 @@
 use jsc_ast::swc::visit::Visit;
 
-use crate::{IrBuilder, Terminator};
+use crate::{IrBuilder, Terminator, Ty};
 
 use super::fn_ctx::FnCtx;
 use super::utils::const_eval;
@@ -8,7 +8,9 @@ use super::utils::const_eval;
 impl Visit for IrBuilder<'_> {
     fn visit_module_item(&mut self, node: &jsc_ast::swc::ast::ModuleItem) {
         match node {
-            jsc_ast::swc::ast::ModuleItem::ModuleDecl(_) => {}
+            jsc_ast::swc::ast::ModuleItem::ModuleDecl(module_decl) => {
+                self.visit_module_decl(module_decl)
+            }
             jsc_ast::swc::ast::ModuleItem::Stmt(stmt) => self.visit_stmt(stmt),
         }
     }
@@ -44,6 +46,19 @@ impl Visit for IrBuilder<'_> {
             let block = self.create_block(function, "entry");
 
             let mut ctx = FnCtx::new(function, block);
+
+            for param in &node.function.params {
+                if let Some(ident) = param.pat.as_ident()
+                    && let Some(sym) = self.symbol_table.symbol_for_ident(&ident.id)
+                {
+                    let local = self.create_local(
+                        &ctx,
+                        ident.id.sym.to_string(),
+                        Ty::from(&ident.type_ann),
+                    );
+                    ctx.register_local(sym.id(), local);
+                }
+            }
 
             if let Some(body) = &node.function.body {
                 self.lower_fn_body(&mut ctx, body);

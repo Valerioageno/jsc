@@ -5,6 +5,7 @@ mod resolve;
 pub use ast::program::Program;
 pub use ast::visit;
 pub use resolve::resolve_modules;
+pub mod utils;
 
 pub mod swc {
     pub use swc_common as common;

@@ -4,6 +4,8 @@ use jsc_ast::swc::common::{SourceMap, errors::Handler, sync::Lrc};
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::{ScopeKind, SymbolKind, SymbolTable};
 
+/// The StaticAnalyzer responsibilities are to validate the correctness of a JS source and to
+/// build the SymbolTable
 pub struct StaticAnalyzer<'a> {
     program: &'a Program,
     pub(crate) source_map: Lrc<SourceMap>,

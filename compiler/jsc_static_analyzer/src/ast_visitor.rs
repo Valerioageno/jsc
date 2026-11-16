@@ -2,8 +2,8 @@ use jsc_ast::swc::ast::CallExpr;
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::{ScopeKind, SymbolKind};
 
-use crate::object_analysis::collect_member_path;
 use crate::static_analyzer::StaticAnalyzer;
+use jsc_ast::utils::collect_member_path;
 
 impl<'a> Visit for StaticAnalyzer<'a> {
     fn visit_module(&mut self, node: &jsc_ast::swc::ast::Module) {

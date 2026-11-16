@@ -1,4 +1,4 @@
-use jsc_ast::swc::ast::{BinaryOp, Decl, Expr, Lit, ModuleItem, Stmt, VarDeclarator};
+use jsc_ast::swc::ast::{BinaryOp, Decl, Expr, Lit, ModuleDecl, ModuleItem, Stmt, VarDeclarator};
 
 pub(crate) fn const_eval(expr: &Expr) -> Option<f64> {
     match expr {
@@ -27,6 +27,9 @@ pub fn is_pass_one(item: &ModuleItem) -> bool {
     match item {
         ModuleItem::Stmt(Stmt::Decl(Decl::Fn(_))) => true,
         ModuleItem::Stmt(Stmt::Decl(Decl::Var(v))) => v.decls.iter().all(is_const_init),
+        ModuleItem::ModuleDecl(ModuleDecl::ExportDecl(e)) => {
+            is_pass_one(&ModuleItem::Stmt(Stmt::Decl(e.decl.clone())))
+        }
         _ => false,
     }
 }
