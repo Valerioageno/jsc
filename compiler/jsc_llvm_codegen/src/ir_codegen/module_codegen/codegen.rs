@@ -12,7 +12,7 @@ use crate::type_::Type;
 
 use crate::CompilationResult;
 
-use super::fn_ctx::FnCtx;
+use super::fn_ctx::{FnCtx, LocalValue};
 
 /// This implementation take a jsc_ir::Module and turn it
 /// into an LLVM module
@@ -62,12 +62,11 @@ impl<'llvm> ModuleCodegen<'llvm> {
         let value_type = self.convert_type_into_llvm_type(&global.value_type());
 
         let initializer = match &global.value_type() {
-            jsc_ir::Ty::F64 => match global.value() {
+            jsc_ir::Ty::Void => &value_type.const_void(),
+            jsc_ir::Ty::JsValue => match global.value() {
                 GlobalInit::Null => unsafe { &value_type.const_null() },
                 GlobalInit::Value(val) => &value_type.const_f64(val),
             },
-            jsc_ir::Ty::Void => &value_type.const_void(),
-            jsc_ir::Ty::JsValue => &value_type.const_f64(0.0),
             jsc_ir::Ty::Ptr => unsafe { &value_type.const_null() },
         };
 
@@ -88,7 +87,10 @@ impl<'llvm> ModuleCodegen<'llvm> {
         let param_types: Vec<Type> = function
             .parameters()
             .iter()
-            .map(|(_, ty)| self.convert_type_into_llvm_type(ty))
+            .map(|param_id| {
+                let param = self.ir_module.locals()[*param_id].clone();
+                self.convert_type_into_llvm_type(param.ty())
+            })
             .collect();
 
         let fn_type = self.module.v2_create_fn_types(ret_type, param_types);
@@ -97,6 +99,15 @@ impl<'llvm> ModuleCodegen<'llvm> {
 
         if !function.declare() {
             let mut ctx = FnCtx::new();
+
+            for (i, local_id) in function.parameters().iter().enumerate() {
+                let value = llvm_function.get_param(i as u32);
+                if let Some(value) = value {
+                    value.set_name(self.get_local_by_id(local_id).name());
+                    ctx.push_local(*local_id, LocalValue::Ssa(value));
+                }
+            }
+
             for (_, block) in function.blocks().iter() {
                 self.build_basic_block(llvm_function, block, &mut ctx)?
             }

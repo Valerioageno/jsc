@@ -10,7 +10,7 @@ impl IrBuilder<'_> {
     pub(crate) fn bind_const_global(&mut self, sym: &Symbol, value: f64) {
         let g = self.create_global(Global::new(
             sym.name().into(),
-            Ty::F64,
+            Ty::JsValue,
             GlobalInit::Value(value),
         ));
         self.globals.insert(sym.id(), g);
@@ -35,7 +35,7 @@ impl IrBuilder<'_> {
     pub(crate) fn bind_local(&mut self, ctx: &mut FnCtx, sym: &Symbol, init: &Expr) {
         match self.lower_expr(ctx, init) {
             LoweredExpr::Const(n) => {
-                let local = self.create_local(ctx, sym.name().to_string(), Ty::F64);
+                let local = self.create_local(ctx, sym.name().to_string(), Ty::JsValue);
                 ctx.register_local(sym.id(), local);
                 self.append_instruction(ctx, Instruction::new_local_binding(local, n));
             }

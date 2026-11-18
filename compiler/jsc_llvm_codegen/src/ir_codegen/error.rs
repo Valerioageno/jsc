@@ -1,5 +1,6 @@
 use std::ffi::NulError;
 
+#[derive(Debug)]
 pub enum ModuleCodegenCompileErr {
     CStringNulError,
     LLVMFunctionNotFound(String),

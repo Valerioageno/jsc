@@ -23,7 +23,7 @@ pub struct IrBuilder<'a> {
     pub(crate) symbol_table: &'a SymbolTable,
     pub(crate) functions: HashMap<SymbolId, FuncId>,
     pub(crate) globals: HashMap<SymbolId, GlobalId>,
-    ir: Ir,
+    pub(crate) ir: Ir,
 }
 
 impl<'a> IrBuilder<'a> {

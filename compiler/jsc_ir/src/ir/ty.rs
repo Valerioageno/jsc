@@ -5,11 +5,11 @@ use jsc_ast::swc::ast::{TsEntityName, TsKeywordType, TsKeywordTypeKind, TsType, 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ty {
     Void,
-    /// Double type, used where possible in place of JsValue for optimizations
-    /// on numeric values
-    F64,
     /// NanBoxed value. When this value is a pointer,
-    /// the allocation/free logic is handled by the GC
+    /// the allocation/free logic is handled by the GC.
+    ///
+    /// At this stage, all data types are JsValue. In the future, optimizations will include
+    /// lowering more complex data into more appropriate data
     JsValue,
     /// This type is meant to be used (for now) by only the compiler
     /// and represents a raw pointer.
@@ -28,7 +28,6 @@ impl fmt::Display for Ty {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Void => write!(f, "void"),
-            Self::F64 => write!(f, "f64"),
             Self::JsValue => write!(f, "jsvalue"),
             Self::Ptr => write!(f, "ptr"),
         }
@@ -38,8 +37,7 @@ impl fmt::Display for Ty {
 impl From<&TsKeywordType> for Ty {
     fn from(value: &TsKeywordType) -> Self {
         match value.kind {
-            TsKeywordTypeKind::TsNumberKeyword => Self::F64,
-            TsKeywordTypeKind::TsAnyKeyword => Self::JsValue,
+            TsKeywordTypeKind::TsAnyKeyword | TsKeywordTypeKind::TsNumberKeyword => Self::JsValue,
             _ => Self::Void,
         }
     }

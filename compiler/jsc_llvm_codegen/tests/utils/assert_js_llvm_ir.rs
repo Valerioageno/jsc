@@ -47,25 +47,29 @@ const TEST_PRELUDE: (&str, &str) = (
 );
 
 pub fn assert_js_llvm_ir(source: &str, expected_llvm_ir: &str) {
+    assert_js_llvm_ir_modules(&[("test.js", source)], expected_llvm_ir);
+}
+
+/// Assert the LLVM IR of a list of modules
+pub fn assert_js_llvm_ir_modules(modules: &[(&str, &str)], expected_llvm_ir: &str) {
     let source_map: Lrc<SourceMap> = Default::default();
     let handler = Handler::with_emitter_writer(Box::new(Vec::new()), Some(source_map.clone()));
 
     let parser = Parser::new(source_map.clone(), &handler);
 
-    let mut prelude = parser
-        .parse_module_with_source(TEST_PRELUDE.0, TEST_PRELUDE.1)
-        .expect("prelude should parse");
+    let mut parsed: Vec<(String, _)> = std::iter::once(TEST_PRELUDE)
+        .chain(modules.iter().copied())
+        .map(|(name, src)| {
+            let m = parser
+                .parse_module_with_source(name, src)
+                .unwrap_or_else(|_| panic!("{name} should parse"));
+            (name.to_string(), m)
+        })
+        .collect();
 
-    let mut module = parser
-        .parse_module_with_source("test.js", source)
-        .expect("source should parse");
+    jsc_ast::resolve_modules(parsed.iter_mut().map(|(_, m)| m));
 
-    jsc_ast::resolve_modules([&mut prelude, &mut module]);
-
-    let program = Program::new(vec![
-        (TEST_PRELUDE.0.to_string(), prelude),
-        ("test.js".to_string(), module),
-    ]);
+    let program = Program::new(parsed);
 
     let artifacts = StaticAnalyzer::new(&program, source_map, &handler)
         .analyze()

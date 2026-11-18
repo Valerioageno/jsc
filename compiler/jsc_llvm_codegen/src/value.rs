@@ -1,4 +1,4 @@
-use llvm_sys::core::{LLVMDumpValue, LLVMGetValueName2};
+use llvm_sys::core::{LLVMDumpValue, LLVMGetValueName2, LLVMSetValueName2};
 use llvm_sys::prelude::LLVMValueRef;
 use std::marker::PhantomData;
 
@@ -38,6 +38,12 @@ impl<'llvm> Value<'llvm> {
     /// Dump the LLVM Value to stdout.
     pub fn dump(&self) {
         unsafe { LLVMDumpValue(self.value_ref()) };
+    }
+
+    pub fn set_name(&self, name: &str) {
+        unsafe {
+            LLVMSetValueName2(self.value_ref(), name.as_ptr() as *const _, name.len());
+        }
     }
 
     /// Get the name of the LLVM Value as a CString.

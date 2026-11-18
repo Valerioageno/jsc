@@ -25,7 +25,7 @@ fn it_pulls_a_prelude_module_function() {
         r#"
         module program
 
-        global x: f64 = 10.0
+        global x: jsvalue = 10.0
 
         declare function console_log(arg: jsvalue): void
 

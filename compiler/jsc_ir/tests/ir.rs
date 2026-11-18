@@ -13,9 +13,9 @@ fn it_builds_a_basic_program() {
         r#"
         module program
 
-        global x: f64 = 15.0
+        global x: jsvalue = 15.0
 
-        declare function myFunction(a: f64): void
+        declare function myFunction(a: jsvalue): void
 
         define function main(): void
           block entry:
@@ -65,9 +65,9 @@ fn it_ignores_not_referenced_fn() {
         r#"
         module program
 
-        global x: f64 = 10.0
+        global x: jsvalue = 10.0
 
-        declare function myFunction(a: f64): void
+        declare function myFunction(a: jsvalue): void
 
         define function main(): void
           block entry:
@@ -93,11 +93,11 @@ fn it_build_local_variables() {
         r#"
         module program
 
-        declare function externalFn(a: f64): void
+        declare function externalFn(a: jsvalue): void
 
         define function myFunction(): void
           block entry:
-            local a: f64 = 10.0
+            local a: jsvalue = 10.0
             call function externalFn(local a): void
             return void
 

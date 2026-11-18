@@ -3,7 +3,7 @@ use std::fmt;
 use jsc_ast::swc::ast::FnDecl;
 use la_arena::Arena;
 
-use crate::{BasicBlock, BlockId, Instruction, Module, ModuleDisplay, Terminator, Ty};
+use crate::{BasicBlock, BlockId, Instruction, LocalId, Module, ModuleDisplay, Terminator, Ty};
 
 /// The Function IR node.
 ///
@@ -13,7 +13,7 @@ pub struct Function {
     name: String,
     declare: bool,
     return_type: Ty,
-    parameters: Vec<(String, Ty)>,
+    parameters: Vec<LocalId>,
     blocks: Arena<BasicBlock>,
 }
 
@@ -40,7 +40,7 @@ impl Function {
         self.return_type
     }
 
-    pub fn parameters(&self) -> &[(String, Ty)] {
+    pub fn parameters(&self) -> &[LocalId] {
         &self.parameters
     }
 
@@ -48,8 +48,8 @@ impl Function {
         &self.blocks
     }
 
-    pub fn add_parameter(&mut self, name: impl Into<String>, value_type: Ty) {
-        self.parameters.push((name.into(), value_type));
+    pub fn add_parameter(&mut self, param: LocalId) {
+        self.parameters.push(param);
     }
 
     pub fn add_block(&mut self, name: impl Into<String>) -> BlockId {
@@ -76,7 +76,10 @@ impl fmt::Display for ModuleDisplay<'_, Function> {
         let parameters = function
             .parameters()
             .iter()
-            .map(|(name, value_type)| format!("{name}: {value_type}"))
+            .map(|id| {
+                let param = &self.module().locals()[*id];
+                format!("{}: {}", param.name(), param.ty())
+            })
             .collect::<Vec<_>>()
             .join(", ");
 
@@ -104,17 +107,6 @@ impl fmt::Display for ModuleDisplay<'_, Function> {
 
 impl From<(&str, &FnDecl)> for Function {
     fn from((name, decl): (&str, &FnDecl)) -> Self {
-        let mut function = Function::new(name, decl.declare, Ty::from(&decl.function.return_type));
-
-        for param in &decl.function.params {
-            match param.pat.as_ident() {
-                Some(ident) => {
-                    function.add_parameter(ident.sym.to_string(), Ty::from(&ident.type_ann))
-                }
-                None => function.add_parameter("x", Ty::Void),
-            }
-        }
-
-        function
+        Function::new(name, decl.declare, Ty::from(&decl.function.return_type))
     }
 }

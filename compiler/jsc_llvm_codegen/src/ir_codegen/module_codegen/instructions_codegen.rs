@@ -25,7 +25,10 @@ impl<'llvm> ModuleCodegen<'llvm> {
         let param_types: Vec<Type> = function
             .parameters()
             .iter()
-            .map(|(_, ty)| self.convert_type_into_llvm_type(ty))
+            .map(|param_id| {
+                let param = self.ir_module().locals()[*param_id].clone();
+                self.convert_type_into_llvm_type(param.ty())
+            })
             .collect();
 
         let fn_type = self.llvm_module().v2_create_fn_types(ret_type, param_types);
@@ -103,9 +106,8 @@ impl<'llvm> ModuleCodegen<'llvm> {
         let local_info = self.get_local_by_id(local);
         let ty = self.convert_type_into_llvm_type(local_info.ty());
         let llvm_value = match local_info.ty() {
-            Ty::F64 => ty.const_f64(*value),
             Ty::Void => ty.const_void(),
-            Ty::JsValue => ty.const_f64(0.0),
+            Ty::JsValue => ty.const_f64(*value),
             Ty::Ptr => unsafe { ty.const_null() },
         };
 
