@@ -3,6 +3,10 @@
 version = 4
 
 [[package]]
+name = "jsc_abi"
+version = "0.1.0"
+
+[[package]]
 name = "jsc_allocator"
 version = "0.1.0"
 dependencies = [
@@ -13,6 +17,7 @@ dependencies = [
 name = "jsc_gc"
 version = "0.1.0"
 dependencies = [
+ "jsc_abi",
  "jsc_allocator",
 ]
 

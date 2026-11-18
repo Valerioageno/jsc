@@ -660,6 +660,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "jsc_abi"
+version = "0.1.0"
+
+[[package]]
 name = "jsc_ast"
 version = "0.1.0"
 dependencies = [

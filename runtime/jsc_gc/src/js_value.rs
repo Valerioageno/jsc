@@ -1,15 +1,8 @@
 use core::ffi;
 
-// Upper 16 bits used as type tag
-pub const TAG_MASK: u64 = 0xFFFF_0000_0000_0000;
-// lower 48 bits = pointer address
-pub const PTR_MASK: u64 = 0x0000_FFFF_FFFF_FFFF;
-
-pub const TAG_UNDEFINED: u64 = 0x7FF8_0000_0000_0000;
-pub const TAG_NULL: u64 = 0x7FF9_0000_0000_0000;
-pub const TAG_TRUE: u64 = 0x7FFA_0000_0000_0000;
-pub const TAG_FALSE: u64 = 0x7FFB_0000_0000_0000;
-pub const TAG_PTR: u64 = 0x7FFC_0000_0000_0000;
+pub use jsc_abi::{
+    JSValueTag, PTR_MASK, TAG_FALSE, TAG_MASK, TAG_NULL, TAG_PTR, TAG_TRUE, TAG_UNDEFINED,
+};
 
 /// NaN-boxed JavaScript value representation.
 /// Stored as u64 for direct bitwise operations (avoiding from_bits/to_bits).

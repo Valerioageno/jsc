@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
-		"compiler/jsc", 
+		"compiler/jsc", "compiler/jsc_abi", 
 		"compiler/jsc_ast",  
 		"compiler/jsc_graph",
 		"compiler/jsc_ir", 

@@ -5,3 +5,4 @@ edition = "2024"
 
 [dependencies]
 jsc_allocator = { path = "../jsc_allocator" }
+jsc_abi = { path = "../../compiler/jsc_abi" }
