@@ -1,6 +1,6 @@
 use crate::process;
 use core::panic::PanicInfo;
-use jsc_gc::js_value::JSValue;
+use jsc_abi::JSValue;
 
 #[panic_handler]
 pub fn panic(_info: &PanicInfo) -> ! {

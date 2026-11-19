@@ -1,4 +1,4 @@
-use jsc_gc::js_value::JSValue;
+use jsc_abi::JSValue;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn terminate(value: f64) -> ! {

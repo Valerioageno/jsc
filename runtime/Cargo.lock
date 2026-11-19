@@ -32,6 +32,7 @@ dependencies = [
 name = "jsc_runtime"
 version = "0.1.0"
 dependencies = [
+ "jsc_abi",
  "jsc_gc",
  "jsc_os",
 ]

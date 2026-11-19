@@ -2,7 +2,7 @@ use core::ffi;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 
-use super::js_value::{JSValue, TAG_FALSE, TAG_NULL, TAG_TRUE, TAG_UNDEFINED};
+use jsc_abi::{JSValue, TAG_FALSE, TAG_NULL, TAG_TRUE, TAG_UNDEFINED};
 use jsc_allocator::free_list::FreeList;
 
 pub const GC_HEADER_SIZE: usize = 8;

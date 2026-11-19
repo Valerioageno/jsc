@@ -1,4 +1,4 @@
-use jsc_gc::js_value::JSValue;
+use jsc_abi::JSValue;
 
 use core::fmt::Write;
 

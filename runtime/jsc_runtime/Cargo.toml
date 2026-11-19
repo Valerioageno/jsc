@@ -8,5 +8,6 @@ name = "jsc_runtime"
 crate-type = ["staticlib"]
 
 [dependencies]
+jsc_abi = { path = "../../compiler/jsc_abi" }
 jsc_gc= { path = "../jsc_gc" }
 jsc_os = { path = "../jsc_os" }
