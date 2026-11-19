@@ -9,6 +9,7 @@ pub enum Operand {
     Local(LocalId),
     Num(f64),
     Str(String),
+    Bool(bool),
 }
 
 impl Operand {
@@ -24,6 +25,7 @@ impl fmt::Display for ModuleDisplay<'_, Operand> {
             Operand::Local(id) => write!(f, "local {}", self.module().locals()[*id].name()),
             Operand::Num(value) => write!(f, "{:?}", value),
             Operand::Str(value) => write!(f, "\"{}\"", value),
+            Operand::Bool(value) => write!(f, "{value}"),
         }
     }
 }

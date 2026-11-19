@@ -1,5 +1,7 @@
 use std::fmt;
 
+use jsc_abi::JSValue;
+
 use crate::{FuncId, LocalId, Module, ModuleDisplay, Operand};
 
 use super::GlobalId;
@@ -13,7 +15,7 @@ pub enum Instruction {
         destination: Option<LocalId>,
     },
     /// Create a local Value
-    LocalBinding { local: LocalId, value: f64 },
+    LocalBinding { local: LocalId, value: JSValue },
     /// Store a global from within a function
     StoreGlobal { global: GlobalId, value: Operand },
 }
@@ -23,7 +25,7 @@ impl Instruction {
         ModuleDisplay::new(self, module)
     }
 
-    pub fn new_local_binding(local: LocalId, value: f64) -> Self {
+    pub fn new_local_binding(local: LocalId, value: JSValue) -> Self {
         Self::LocalBinding { local, value }
     }
 
@@ -58,7 +60,7 @@ impl fmt::Display for ModuleDisplay<'_, Instruction> {
             }
             Instruction::LocalBinding { local, value } => {
                 let local = &self.module().locals()[*local];
-                writeln!(f, "local {}: {} = {:?}", local.name(), local.ty(), value)
+                writeln!(f, "local {}: {} = {}", local.name(), local.ty(), value)
             }
             Instruction::StoreGlobal { global, value } => {
                 let global = &self.module().globals()[*global];
@@ -73,6 +75,7 @@ impl fmt::Display for ModuleDisplay<'_, Instruction> {
                     Operand::Local(id) => self.module().locals()[*id].name().to_string(),
                     Operand::Num(val) => val.to_string(),
                     Operand::Str(val) => val.clone(),
+                    Operand::Bool(val) => val.to_string(),
                 };
 
                 writeln!(

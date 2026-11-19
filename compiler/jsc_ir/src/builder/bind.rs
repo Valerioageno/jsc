@@ -1,4 +1,5 @@
 use crate::{Global, GlobalInit, Instruction, IrBuilder, Operand, Ty};
+use jsc_abi::JSValue;
 use jsc_ast::swc::ast::Expr;
 use jsc_symbol_table::Symbol;
 
@@ -7,7 +8,7 @@ use super::lowering::LoweredExpr;
 
 impl IrBuilder<'_> {
     /// Bind a global constant without deferred initialization
-    pub(crate) fn bind_const_global(&mut self, sym: &Symbol, value: f64) {
+    pub(crate) fn bind_const_global(&mut self, sym: &Symbol, value: JSValue) {
         let g = self.create_global(Global::new(
             sym.name().into(),
             Ty::JsValue,

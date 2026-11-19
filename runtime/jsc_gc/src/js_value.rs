@@ -1,7 +1,8 @@
 use core::ffi;
 
 pub use jsc_abi::{
-    JSValueTag, PTR_MASK, TAG_FALSE, TAG_MASK, TAG_NULL, TAG_PTR, TAG_TRUE, TAG_UNDEFINED,
+    JSValue as JsValueAbi, PTR_MASK, TAG_FALSE, TAG_MASK, TAG_NULL, TAG_PTR, TAG_TRUE,
+    TAG_UNDEFINED,
 };
 
 /// NaN-boxed JavaScript value representation.

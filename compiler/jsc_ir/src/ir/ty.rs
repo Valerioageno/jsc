@@ -8,7 +8,7 @@ pub enum Ty {
     /// NanBoxed value. When this value is a pointer,
     /// the allocation/free logic is handled by the GC.
     ///
-    /// At this stage, all data types are JsValue. In the future, optimizations will include
+    /// At this stage, all data types (booleans, undefined, obj, etc) are JsValue. In the future, optimizations will include
     /// lowering more complex data into more appropriate data
     JsValue,
     /// This type is meant to be used (for now) by only the compiler
@@ -37,7 +37,9 @@ impl fmt::Display for Ty {
 impl From<&TsKeywordType> for Ty {
     fn from(value: &TsKeywordType) -> Self {
         match value.kind {
-            TsKeywordTypeKind::TsAnyKeyword | TsKeywordTypeKind::TsNumberKeyword => Self::JsValue,
+            TsKeywordTypeKind::TsAnyKeyword
+            | TsKeywordTypeKind::TsNumberKeyword
+            | TsKeywordTypeKind::TsBooleanKeyword => Self::JsValue,
             _ => Self::Void,
         }
     }

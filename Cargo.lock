@@ -686,6 +686,7 @@ dependencies = [
 name = "jsc_ir"
 version = "0.1.0"
 dependencies = [
+ "jsc_abi",
  "jsc_ast",
  "jsc_static_analyzer",
  "jsc_symbol_table",
@@ -710,6 +711,7 @@ dependencies = [
 name = "jsc_llvm_codegen"
 version = "0.1.0"
 dependencies = [
+ "jsc_abi",
  "jsc_ast",
  "jsc_ir",
  "jsc_static_analyzer",

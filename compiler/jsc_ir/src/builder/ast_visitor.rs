@@ -1,3 +1,4 @@
+use jsc_abi::JSValue;
 use jsc_ast::swc::visit::Visit;
 
 use crate::{IrBuilder, Terminator, Ty};
@@ -87,7 +88,7 @@ impl Visit for IrBuilder<'_> {
                 continue;
             };
 
-            self.bind_const_global(&sym, value);
+            self.bind_const_global(&sym, JSValue::from_f64(value));
         }
     }
 }

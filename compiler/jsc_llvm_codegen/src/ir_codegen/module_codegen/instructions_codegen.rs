@@ -4,6 +4,7 @@ use crate::ir_codegen::error::ModuleCodegenCompileErr;
 use crate::ir_codegen::module_codegen::ModuleCodegen;
 use crate::type_::Type;
 use crate::value::Value;
+use jsc_abi::JSValue;
 use jsc_ir::{FuncId, GlobalId, LocalId, Operand, Ty};
 use std::ffi::CString;
 
@@ -82,6 +83,13 @@ impl<'llvm> ModuleCodegen<'llvm> {
                 }
                 Operand::Num(value) => {
                     llvm_args.push(self.llvm_module().type_f64().const_f64(*value));
+                }
+                Operand::Bool(value) => {
+                    llvm_args.push(
+                        self.llvm_module()
+                            .type_f64()
+                            .const_f64(JSValue::from(*value).as_f64()),
+                    );
                 }
             }
         }

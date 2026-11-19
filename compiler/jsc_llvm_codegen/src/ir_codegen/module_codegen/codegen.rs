@@ -65,7 +65,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
             jsc_ir::Ty::Void => &value_type.const_void(),
             jsc_ir::Ty::JsValue => match global.value() {
                 GlobalInit::Null => unsafe { &value_type.const_null() },
-                GlobalInit::Value(val) => &value_type.const_f64(val),
+                GlobalInit::Value(val) => &value_type.const_f64(val.as_f64()),
             },
             jsc_ir::Ty::Ptr => unsafe { &value_type.const_null() },
         };
@@ -162,7 +162,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
                 destination,
             } => self.build_fn_call_instruction(ctx, callee, args, destination)?,
             Instruction::LocalBinding { local, value } => {
-                self.build_local_binding_instruction(ctx, local, value)?
+                self.build_local_binding_instruction(ctx, local, &value.as_f64())?
             }
             Instruction::StoreGlobal { global, value } => {
                 self.build_global_store_instruction(ctx, global, value)?

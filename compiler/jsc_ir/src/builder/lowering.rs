@@ -1,3 +1,4 @@
+use jsc_abi::JSValue;
 use jsc_ast::swc::ast::{
     CallExpr, Decl, Expr, ExprStmt, FunctionBody, Lit, ObjectLit, PropName, PropOrSpread, Stmt,
     VarDecl,
@@ -10,7 +11,7 @@ use crate::{Instruction, IrBuilder, Operand, PreludeFn, Ty};
 use super::fn_ctx::FnCtx;
 
 pub enum LoweredExpr {
-    Const(f64),
+    Const(JSValue),
     Unsupported,
     Value(Operand, Ty),
 }
@@ -50,7 +51,7 @@ impl IrBuilder<'_> {
                         .or_else(|| self.globals.get(&symbol.id()).copied().map(Operand::Global))
                 }
                 expr => match self.lower_expr(ctx, expr) {
-                    LoweredExpr::Const(n) => Some(Operand::Num(n)),
+                    LoweredExpr::Const(n) => Some(Operand::Num(n.as_f64())),
                     LoweredExpr::Value(op, _) => Some(op),
                     LoweredExpr::Unsupported => None,
                 },
@@ -109,7 +110,11 @@ impl IrBuilder<'_> {
 
     pub(crate) fn lower_expr(&mut self, ctx: &mut FnCtx, expr: &Expr) -> LoweredExpr {
         match expr {
-            Expr::Lit(Lit::Num(n)) => LoweredExpr::Const(n.value),
+            Expr::Lit(lit) => match lit {
+                Lit::Num(n) => LoweredExpr::Const(JSValue::from_f64(n.value)),
+                Lit::Bool(b) => LoweredExpr::Const(JSValue::from(b.value)),
+                _ => LoweredExpr::Unsupported,
+            },
             Expr::Paren(p) => self.lower_expr(ctx, &p.expr),
             Expr::Object(obj) => self.lower_object(ctx, obj),
             Expr::Bin(binary) => match (
@@ -143,7 +148,7 @@ impl IrBuilder<'_> {
             };
 
             let value = match self.lower_expr(ctx, value) {
-                LoweredExpr::Const(n) => Operand::Num(n),
+                LoweredExpr::Const(n) => Operand::Num(n.as_f64()),
                 LoweredExpr::Value(op, _) => op,
                 LoweredExpr::Unsupported => continue,
             };

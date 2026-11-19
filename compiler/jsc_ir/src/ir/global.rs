@@ -1,10 +1,12 @@
 use std::fmt;
 
+use jsc_abi::JSValue;
+
 use crate::Ty;
 
 #[derive(Clone, Debug, Copy)]
 pub enum GlobalInit {
-    Value(f64),
+    Value(JSValue),
     Null,
 }
 
@@ -12,7 +14,13 @@ impl fmt::Display for GlobalInit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Null => write!(f, "null"),
-            Self::Value(val) => write!(f, "{:?}", val),
+            Self::Value(val) => match *val {
+                JSValue::NULL => write!(f, "null"),
+                JSValue::UNDEFINED => write!(f, "undefined"),
+                JSValue::TRUE => write!(f, "true"),
+                JSValue::FALSE => write!(f, "false"),
+                _ => write!(f, "{:?}", val.as_f64()),
+            },
         }
     }
 }
