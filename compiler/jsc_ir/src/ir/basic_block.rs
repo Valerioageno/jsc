@@ -2,7 +2,7 @@ use std::fmt;
 
 use crate::{Instruction, Module, ModuleDisplay, Terminator};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct BasicBlock {
     name: String,
     instructions: Vec<Instruction>,
@@ -27,7 +27,7 @@ impl BasicBlock {
     }
 
     pub fn terminator(&self) -> Option<Terminator> {
-        self.terminator
+        self.terminator.clone()
     }
 
     pub fn push_instruction(&mut self, instruction: Instruction) {
@@ -52,7 +52,7 @@ impl fmt::Display for ModuleDisplay<'_, BasicBlock> {
             writeln!(f, "    {}", instruction.display(self.module()))?;
         }
         match block.terminator() {
-            Some(terminator) => write!(f, "    {terminator}"),
+            Some(terminator) => write!(f, "    {}", terminator.display(self.module())),
             None => write!(f, "    <unterminated>"),
         }
     }

@@ -8,9 +8,10 @@ use llvm_sys::core::{
     LLVMAddAttributeAtIndex, LLVMAddFunction, LLVMAddGlobal, LLVMAppendBasicBlockInContext,
     LLVMContextCreate, LLVMContextDispose, LLVMCreateStringAttribute, LLVMDisposeModule,
     LLVMDoubleTypeInContext, LLVMDumpModule, LLVMFunctionType, LLVMGetNamedFunction,
-    LLVMGetNamedGlobal, LLVMInt8TypeInContext, LLVMInt32TypeInContext, LLVMInt64TypeInContext,
-    LLVMModuleCreateWithNameInContext, LLVMPointerType, LLVMPrintModuleToString, LLVMSetDataLayout,
-    LLVMSetGC, LLVMSetInitializer, LLVMSetTarget, LLVMStructCreateNamed, LLVMVoidTypeInContext,
+    LLVMGetNamedGlobal, LLVMInt1TypeInContext, LLVMInt8TypeInContext, LLVMInt32TypeInContext,
+    LLVMInt64TypeInContext, LLVMModuleCreateWithNameInContext, LLVMPointerType,
+    LLVMPrintModuleToString, LLVMSetDataLayout, LLVMSetGC, LLVMSetInitializer, LLVMSetTarget,
+    LLVMStructCreateNamed, LLVMVoidTypeInContext,
 };
 
 use llvm_sys::LLVMAttributeFunctionIndex;
@@ -249,6 +250,11 @@ impl<'llvm> Module {
     /// Get a pointer type to the given `pointee_type`.
     pub fn type_ptr(&self, pointee_type: Type<'llvm>) -> Type<'llvm> {
         let type_ref = unsafe { LLVMPointerType(pointee_type.value_ref(), 0) };
+        Type::new(type_ref)
+    }
+
+    pub fn type_i1(&self) -> Type<'llvm> {
+        let type_ref = unsafe { LLVMInt1TypeInContext(self.ctx) };
         Type::new(type_ref)
     }
 

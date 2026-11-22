@@ -27,6 +27,10 @@ impl FnCtx {
         self.id
     }
 
+    pub fn set_current_block(&mut self, block: BlockId) {
+        self.current_block = block
+    }
+
     pub fn current_block(&self) -> BlockId {
         self.current_block
     }

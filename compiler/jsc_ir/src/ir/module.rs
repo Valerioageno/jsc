@@ -2,7 +2,9 @@ use std::fmt;
 
 use la_arena::Arena;
 
-use crate::{FuncId, Function, Global, GlobalId, Local, LocalId};
+use crate::{FuncId, Function, Global, GlobalId, Instruction, Local, LocalId, Terminator};
+
+use super::{BasicBlock, BlockId};
 
 /// Note: for now the whole program is a module
 ///
@@ -21,6 +23,7 @@ pub struct Module {
     globals: Arena<Global>,
     functions: Arena<Function>,
     locals: Arena<Local>,
+    blocks: Arena<BasicBlock>,
 }
 
 impl Module {
@@ -30,6 +33,7 @@ impl Module {
             globals: Arena::default(),
             functions: Arena::default(),
             locals: Arena::default(),
+            blocks: Arena::default(),
         }
     }
 
@@ -43,6 +47,32 @@ impl Module {
 
     pub fn functions(&self) -> &Arena<Function> {
         &self.functions
+    }
+
+    pub fn blocks(&self) -> &Arena<BasicBlock> {
+        &self.blocks
+    }
+
+    pub fn block(&self, id: BlockId) -> &BasicBlock {
+        &self.blocks[id]
+    }
+
+    pub fn block_mut(&mut self, id: BlockId) -> &mut BasicBlock {
+        &mut self.blocks[id]
+    }
+
+    pub fn add_block(&mut self, func: FuncId, name: impl Into<String>) -> BlockId {
+        let id = self.blocks.alloc(BasicBlock::new(name));
+        self.functions[func].register_block(id);
+        id
+    }
+
+    pub fn push_instruction(&mut self, block: BlockId, instruction: Instruction) {
+        self.blocks[block].push_instruction(instruction);
+    }
+
+    pub fn set_block_terminator(&mut self, block: BlockId, terminator: Terminator) {
+        self.blocks[block].set_terminator(terminator);
     }
 
     pub fn locals(&self) -> &Arena<Local> {

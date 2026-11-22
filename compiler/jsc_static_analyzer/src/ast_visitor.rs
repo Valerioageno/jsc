@@ -60,6 +60,14 @@ impl<'a> Visit for StaticAnalyzer<'a> {
         match node {
             jsc_ast::swc::ast::Stmt::Decl(decl) => self.visit_decl(decl),
             jsc_ast::swc::ast::Stmt::Expr(expr_stmt) => self.visit_expr_stmt(expr_stmt),
+            jsc_ast::swc::ast::Stmt::If(if_stmt) => {
+                self.visit_expr(&if_stmt.test);
+                self.visit_stmt(&if_stmt.cons);
+                if let Some(alt) = &if_stmt.alt {
+                    self.visit_stmt(alt);
+                }
+            }
+            jsc_ast::swc::ast::Stmt::Block(block) => self.visit_stmts(&block.stmts),
             jsc_ast::swc::ast::Stmt::Return(ret) => {
                 if let Some(arg) = &ret.arg {
                     self.visit_expr(arg);

@@ -2,7 +2,17 @@ use std::fmt;
 
 use crate::Module;
 
-/// The IR entry point.
+/// The IR of a Javascript source.
+///
+/// This IR must be considered a stable target. In case we are going to need more intermediate
+/// representations they must eventually target this IR.
+///
+/// This IR must be as close as possible to the LLVM IR; this in order to leave the "build" logic here
+/// and to allow the jsc_llvm_codegen crate to care only about emitting the LLVM IR (covering both
+/// codegen and IR build in a single step leads to too messy code).
+///
+/// Optimizations at IR level are not necessary. The only used optimization engine is the LLVM
+/// Optimizer after the LLVM IR generation.
 #[derive(Clone, Debug)]
 pub struct Ir {
     /// For now only 1 module is supported

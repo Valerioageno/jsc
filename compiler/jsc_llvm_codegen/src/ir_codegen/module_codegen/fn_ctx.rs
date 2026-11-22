@@ -1,6 +1,7 @@
-use jsc_ir::LocalId;
+use jsc_ir::{BlockId, LocalId};
 use la_arena::ArenaMap;
 
+use crate::basic_block::BasicBlock;
 use crate::value::Value;
 
 /// Map a (local) Value<'llvm> to a temporary variable
@@ -17,12 +18,15 @@ pub enum LocalValue<'llvm> {
 pub(crate) struct FnCtx<'llvm> {
     /// The local variable within the function
     locals: ArenaMap<LocalId, LocalValue<'llvm>>,
+    /// IR block -> LLVM block, filled before any code is emitted
+    blocks: ArenaMap<BlockId, BasicBlock<'llvm>>,
 }
 
 impl<'llvm> FnCtx<'llvm> {
     pub fn new() -> Self {
         Self {
             locals: ArenaMap::new(),
+            blocks: ArenaMap::new(),
         }
     }
 
@@ -32,5 +36,13 @@ impl<'llvm> FnCtx<'llvm> {
 
     pub fn get_local(&self, id: LocalId) -> Option<&LocalValue<'llvm>> {
         self.locals.get(id)
+    }
+
+    pub fn push_block(&mut self, id: BlockId, block: BasicBlock<'llvm>) {
+        self.blocks.insert(id, block);
+    }
+
+    pub fn get_block(&self, id: BlockId) -> Option<BasicBlock<'llvm>> {
+        self.blocks.get(id).copied()
     }
 }

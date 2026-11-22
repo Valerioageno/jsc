@@ -7,6 +7,7 @@ pub enum ModuleCodegenCompileErr {
     LLVMGlobalNotFound(String),
     BasicBlockMissingTerminator(String),
     LLVMLocalNotFound(String),
+    LLVMBlockNotFound(String),
 }
 
 impl From<NulError> for ModuleCodegenCompileErr {

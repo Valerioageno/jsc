@@ -2,6 +2,8 @@ use std::fmt;
 
 use jsc_ast::swc::ast::{TsEntityName, TsKeywordType, TsKeywordTypeKind, TsType, TsTypeAnn};
 
+/// These types are not a 1:1 representation of Js (TS) types, but rather a low level representation
+/// that simplifies the LLVM IR build phase.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ty {
     Void,
@@ -22,6 +24,8 @@ pub enum Ty {
     /// This type has nothing to do with Ty::JsValue which is instead
     /// a NanBoxed value
     Ptr,
+    /// LLVM IR -> i1 type
+    Bool,
 }
 
 impl fmt::Display for Ty {
@@ -30,6 +34,7 @@ impl fmt::Display for Ty {
             Self::Void => write!(f, "void"),
             Self::JsValue => write!(f, "jsvalue"),
             Self::Ptr => write!(f, "ptr"),
+            Self::Bool => write!(f, "bool"),
         }
     }
 }

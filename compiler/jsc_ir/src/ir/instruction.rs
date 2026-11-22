@@ -4,7 +4,7 @@ use jsc_abi::JSValue;
 
 use crate::{FuncId, LocalId, Module, ModuleDisplay, Operand};
 
-use super::GlobalId;
+use super::{GlobalId, Ty};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Instruction {
@@ -18,6 +18,11 @@ pub enum Instruction {
     LocalBinding { local: LocalId, value: JSValue },
     /// Store a global from within a function
     StoreGlobal { global: GlobalId, value: Operand },
+    ConvertType {
+        value: Operand,
+        destination: LocalId,
+        target_ty: Ty,
+    },
 }
 
 impl Instruction {
@@ -83,6 +88,21 @@ impl fmt::Display for ModuleDisplay<'_, Instruction> {
                     "global {} = store {operand_location} {}",
                     global.name(),
                     operand
+                )
+            }
+            Instruction::ConvertType {
+                value,
+                destination,
+                target_ty,
+            } => {
+                let destination = &self.module().locals()[*destination];
+
+                writeln!(
+                    f,
+                    "local {}: {} = convert {}",
+                    destination.name(),
+                    target_ty,
+                    value.display(self.module()),
                 )
             }
         }

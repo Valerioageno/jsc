@@ -24,6 +24,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
             jsc_ir::Ty::JsValue => self.llvm_module().type_f64(),
             jsc_ir::Ty::Void => self.llvm_module().type_void(),
             jsc_ir::Ty::Ptr => self.llvm_module().type_ptr(self.llvm_module().type_i8()),
+            jsc_ir::Ty::Bool => self.llvm_module().type_i1(),
         }
     }
 }

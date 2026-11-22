@@ -1,15 +1,16 @@
 use jsc_abi::JSValue;
 use jsc_ast::swc::ast::{
-    CallExpr, Decl, Expr, ExprStmt, FunctionBody, Lit, ObjectLit, PropName, PropOrSpread, Stmt,
-    VarDecl,
+    BlockStmt, CallExpr, Decl, Expr, ExprStmt, FunctionBody, Ident, IfStmt, Lit, ObjectLit,
+    PropName, PropOrSpread, Stmt, VarDecl,
 };
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::ScopeKind;
 
-use crate::{Instruction, IrBuilder, Operand, PreludeFn, Ty};
+use crate::{BlockId, Instruction, IrBuilder, Operand, PreludeFn, Terminator, Ty};
 
 use super::fn_ctx::FnCtx;
 
+#[derive(Debug)]
 pub enum LoweredExpr {
     Const(JSValue),
     Unsupported,
@@ -27,6 +28,17 @@ fn as_key_value(prop: &PropOrSpread) -> Option<(String, &Expr)> {
 }
 
 impl IrBuilder<'_> {
+    fn resolve_ident(&self, ctx: &FnCtx, ident: &Ident) -> Option<Operand> {
+        let sym = self.symbol_table.symbol_for_ident(ident)?;
+        let id = sym.id();
+        let scope_kind = self.symbol_table.scope(sym.scope()).kind();
+
+        if scope_kind == ScopeKind::GlobalScope || scope_kind == ScopeKind::Module {
+            self.globals.get(&id).copied().map(Operand::Global)
+        } else {
+            ctx.local(id).map(Operand::Local)
+        }
+    }
     pub(crate) fn lower_call(&mut self, ctx: &mut FnCtx, call: &CallExpr) -> Option<Instruction> {
         let callee_symbol_id = match call.callee.as_expr()?.as_ref() {
             Expr::Ident(ident) => self.symbol_table.symbol_for_ident(ident)?.id(),
@@ -43,18 +55,10 @@ impl IrBuilder<'_> {
         let args = call
             .args
             .iter()
-            .map(|arg| match &*arg.expr {
-                Expr::Ident(ident) => {
-                    let symbol = self.symbol_table.symbol_for_ident(ident)?;
-                    ctx.local(symbol.id())
-                        .map(Operand::Local)
-                        .or_else(|| self.globals.get(&symbol.id()).copied().map(Operand::Global))
-                }
-                expr => match self.lower_expr(ctx, expr) {
-                    LoweredExpr::Const(n) => Some(Operand::Num(n.as_f64())),
-                    LoweredExpr::Value(op, _) => Some(op),
-                    LoweredExpr::Unsupported => None,
-                },
+            .map(|arg| match self.lower_expr(ctx, &arg.expr) {
+                LoweredExpr::Const(n) => Some(Operand::Num(n.as_f64())),
+                LoweredExpr::Value(op, _) => Some(op),
+                LoweredExpr::Unsupported => None,
             })
             .collect::<Option<Vec<_>>>()?;
 
@@ -76,8 +80,72 @@ impl IrBuilder<'_> {
             Stmt::Decl(Decl::Var(var_decl)) => self.lower_var_decl(ctx, var_decl),
             Stmt::Decl(Decl::Fn(fn_decl)) => self.visit_fn_decl(fn_decl),
             Stmt::Expr(expr_stmt) => self.lower_expr_stmt(ctx, expr_stmt),
+            Stmt::If(if_stmt) => self.lower_if_stmt(ctx, if_stmt),
+            Stmt::Block(block_stmt) => self.lower_block_stmt(ctx, block_stmt),
             _ => {}
         }
+    }
+
+    fn lower_block_stmt(&mut self, ctx: &mut FnCtx, block: &BlockStmt) {
+        for stmt in &block.stmts {
+            self.lower_stmt(ctx, stmt);
+        }
+    }
+
+    /// Close the current block with a jump unless it already has a terminator
+    fn jump_if_open(&mut self, ctx: &FnCtx, target: BlockId) {
+        let block = self.ir.current_module_mut().block_mut(ctx.current_block());
+        if block.terminator().is_none() {
+            block.set_terminator(Terminator::Jump { block: target });
+        }
+    }
+
+    // TOOD: Add support for nested if statements
+    fn lower_if_stmt(&mut self, ctx: &mut FnCtx, if_stmt: &IfStmt) {
+        let test = self.lower_expr(ctx, &if_stmt.test);
+
+        let test_tmp_local = self.create_tmp_local(ctx, Ty::Bool);
+        let value = match test {
+            LoweredExpr::Value(op, _) => op,
+            LoweredExpr::Const(v) => Operand::Num(v.as_f64()),
+            LoweredExpr::Unsupported => return,
+        };
+        self.append_instruction(
+            ctx,
+            Instruction::ConvertType {
+                value,
+                destination: test_tmp_local,
+                target_ty: Ty::Bool,
+            },
+        );
+
+        let then_block = self.create_block(ctx.id(), "if.then.0");
+        let else_block = if_stmt
+            .alt
+            .as_ref()
+            .map(|_| self.create_block(ctx.id(), "if.else.0"));
+        let end_block = self.create_block(ctx.id(), "if.end.0");
+
+        self.terminate(
+            ctx,
+            Terminator::Branch {
+                condition: Operand::Local(test_tmp_local),
+                if_then: then_block,
+                if_else: else_block.unwrap_or(end_block),
+            },
+        );
+
+        ctx.set_current_block(then_block);
+        self.lower_stmt(ctx, &if_stmt.cons);
+        self.jump_if_open(ctx, end_block);
+
+        if let (Some(alt), Some(else_block)) = (&if_stmt.alt, else_block) {
+            ctx.set_current_block(else_block);
+            self.lower_stmt(ctx, alt);
+            self.jump_if_open(ctx, end_block);
+        }
+
+        ctx.set_current_block(end_block);
     }
 
     pub(crate) fn lower_var_decl(&mut self, ctx: &mut FnCtx, var_decl: &VarDecl) {
@@ -130,6 +198,11 @@ impl IrBuilder<'_> {
                 },
                 _ => LoweredExpr::Unsupported,
             },
+            Expr::Ident(ident) => self
+                .resolve_ident(ctx, ident)
+                .map_or(LoweredExpr::Unsupported, |op| {
+                    LoweredExpr::Value(op, Ty::JsValue)
+                }),
             _ => LoweredExpr::Unsupported,
         }
     }

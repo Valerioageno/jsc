@@ -26,6 +26,10 @@ fn normalize(text: &str) -> String {
     text.lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
+        .map(|line| match line.find("; preds") {
+            Some(i) => line[..i].trim_end(),
+            None => line,
+        })
         .filter(|line| {
             !HOST_DEPENDENT_PREFIXES
                 .iter()

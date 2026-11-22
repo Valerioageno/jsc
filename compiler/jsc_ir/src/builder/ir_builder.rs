@@ -67,11 +67,21 @@ impl<'a> IrBuilder<'a> {
 
         self.ir.clone()
     }
+
     pub(crate) fn append_instruction(&mut self, ctx: &FnCtx, ins: Instruction) {
         self.ir
             .current_module_mut()
-            .function_mut(ctx.id())
             .push_instruction(ctx.current_block(), ins);
+    }
+
+    pub(crate) fn create_block(&mut self, function: FuncId, name: impl Into<String>) -> BlockId {
+        self.ir.current_module_mut().add_block(function, name)
+    }
+
+    pub(crate) fn terminate(&mut self, ctx: &FnCtx, terminator: Terminator) {
+        self.ir
+            .current_module_mut()
+            .set_block_terminator(ctx.current_block(), terminator);
     }
 
     pub(crate) fn create_local(&mut self, ctx: &FnCtx, name: String, ty: Ty) -> LocalId {
@@ -92,20 +102,6 @@ impl<'a> IrBuilder<'a> {
 
     pub(crate) fn create_global(&mut self, global: Global) -> GlobalId {
         self.ir.current_module_mut().add_global(global)
-    }
-
-    pub(crate) fn create_block(&mut self, function: FuncId, name: impl Into<String>) -> BlockId {
-        self.ir
-            .current_module_mut()
-            .function_mut(function)
-            .add_block(name)
-    }
-
-    pub(crate) fn terminate(&mut self, ctx: &FnCtx, terminator: Terminator) {
-        self.ir
-            .current_module_mut()
-            .function_mut(ctx.id())
-            .set_block_terminator(ctx.current_block(), terminator);
     }
 
     /// Emit a temporary variable within a function block

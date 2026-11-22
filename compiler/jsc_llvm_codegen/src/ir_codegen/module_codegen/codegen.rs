@@ -1,14 +1,17 @@
 use std::ffi::CString;
 
+use jsc_abi::JSValue;
 use jsc_ir::{
-    BasicBlock, Function, Global, GlobalInit, Instruction, Module as IrModule, Terminator,
+    BlockId, Function, Global, GlobalInit, Instruction, LocalId, Module as IrModule, Operand,
+    Terminator, Ty,
 };
 
+use crate::basic_block::BasicBlock;
 use crate::builder::Builder;
-use crate::fn_value::FnValue;
 use crate::ir_codegen::error::ModuleCodegenCompileErr;
 use crate::module::Module;
 use crate::type_::Type;
+use crate::value::Value;
 
 use crate::CompilationResult;
 
@@ -43,6 +46,18 @@ impl<'llvm> ModuleCodegen<'llvm> {
         self.module
     }
 
+    fn llvm_block(
+        &self,
+        ctx: &FnCtx<'llvm>,
+        id: BlockId,
+    ) -> Result<BasicBlock<'llvm>, ModuleCodegenCompileErr> {
+        ctx.get_block(id).ok_or_else(|| {
+            ModuleCodegenCompileErr::LLVMBlockNotFound(
+                self.ir_module().block(id).name().to_string(),
+            )
+        })
+    }
+
     pub(crate) fn builder(&self) -> &Builder<'llvm> {
         &self.builder
     }
@@ -58,12 +73,25 @@ impl<'llvm> ModuleCodegen<'llvm> {
         Ok(())
     }
 
+    pub(crate) fn condition_to(&self, value: Value<'llvm>) -> Value<'llvm> {
+        let i64_ty = self.llvm_module().type_i64();
+        let f64_ty = self.llvm_module().type_f64();
+
+        let bits = self.builder().bitcast(value, i64_ty);
+        let is_true_bool = self
+            .builder()
+            .icmp_eq(bits, i64_ty.const_i64(jsc_abi::JSValue::TRUE.bits()));
+        let is_truthy_number = self.builder().fcmp_one(value, f64_ty.const_f64(0.0));
+
+        self.builder().or(is_true_bool, is_truthy_number)
+    }
+
     fn build_global(&self, global: &Global) -> CompilationResult {
         let value_type = self.convert_type_into_llvm_type(&global.value_type());
 
         let initializer = match &global.value_type() {
             jsc_ir::Ty::Void => &value_type.const_void(),
-            jsc_ir::Ty::JsValue => match global.value() {
+            jsc_ir::Ty::JsValue | jsc_ir::Ty::Bool => match global.value() {
                 GlobalInit::Null => unsafe { &value_type.const_null() },
                 GlobalInit::Value(val) => &value_type.const_f64(val.as_f64()),
             },
@@ -108,42 +136,59 @@ impl<'llvm> ModuleCodegen<'llvm> {
                 }
             }
 
-            for (_, block) in function.blocks().iter() {
-                self.build_basic_block(llvm_function, block, &mut ctx)?
+            // Pass 1: create every LLVM block so branches can target later ones
+            for block_id in function.blocks() {
+                let name = CString::new(self.ir_module().block(*block_id).name())?;
+                let llvm_block = self
+                    .module
+                    .append_basic_block(llvm_function, name.as_c_str());
+                ctx.push_block(*block_id, llvm_block);
+            }
+
+            // Pass 2: emit instructions and terminators
+            for block_id in function.blocks() {
+                self.build_basic_block(*block_id, &mut ctx)?;
             }
         }
 
         Ok(())
     }
 
-    fn build_basic_block(
-        &self,
-        function: FnValue,
-        basic_block: &BasicBlock,
-        ctx: &mut FnCtx<'llvm>,
-    ) -> CompilationResult {
-        let block_name = CString::new(basic_block.name())?;
-        let llvm_block = self
-            .module
-            .append_basic_block(function, block_name.as_c_str());
+    fn build_basic_block(&self, id: BlockId, ctx: &mut FnCtx<'llvm>) -> CompilationResult {
+        let basic_block = self.ir_module().block(id);
 
-        self.builder.pos_at_end(llvm_block);
+        self.builder.pos_at_end(self.llvm_block(ctx, id)?);
 
         for instruction in basic_block.instructions() {
             self.build_instruction(instruction, ctx)?;
         }
 
-        self.build_terminator(&basic_block.terminator().ok_or_else(|| {
+        let terminator = basic_block.terminator().ok_or_else(|| {
             ModuleCodegenCompileErr::BasicBlockMissingTerminator(basic_block.name().to_string())
-        })?)?;
+        })?;
 
-        Ok(())
+        self.build_terminator(&terminator, ctx)
     }
 
-    fn build_terminator(&self, term: &Terminator) -> CompilationResult {
+    fn build_terminator(&self, term: &Terminator, ctx: &FnCtx<'llvm>) -> CompilationResult {
         match term {
-            jsc_ir::Terminator::ReturnVoid => {
-                self.builder.ret(self.module.type_void().const_void())
+            Terminator::ReturnVoid => {
+                self.builder.ret(self.module.type_void().const_void());
+            }
+            Terminator::Jump { block } => {
+                self.builder.br(self.llvm_block(ctx, *block)?);
+            }
+            Terminator::Branch {
+                condition,
+                if_then,
+                if_else,
+            } => {
+                let condition = self.build_operand(ctx, condition)?;
+                self.builder.cond_br(
+                    condition,
+                    self.llvm_block(ctx, *if_then)?,
+                    self.llvm_block(ctx, *if_else)?,
+                );
             }
         }
 
@@ -167,7 +212,76 @@ impl<'llvm> ModuleCodegen<'llvm> {
             Instruction::StoreGlobal { global, value } => {
                 self.build_global_store_instruction(ctx, global, value)?
             }
+            Instruction::ConvertType {
+                value,
+                destination,
+                target_ty,
+            } => self.build_convert_type_instruction(ctx, value, destination, target_ty)?,
         }
         Ok(())
+    }
+
+    pub(crate) fn build_convert_type_instruction(
+        &self,
+        ctx: &mut FnCtx<'llvm>,
+        value: &Operand,
+        destination: &LocalId,
+        target_ty: &Ty,
+    ) -> CompilationResult {
+        let value = self.build_operand(ctx, value)?;
+
+        let converted = match target_ty {
+            Ty::Bool => self.condition_to(value),
+            _ => value,
+        };
+
+        ctx.push_local(*destination, LocalValue::Ssa(converted));
+        Ok(())
+    }
+
+    pub(crate) fn build_operand(
+        &self,
+        ctx: &FnCtx<'llvm>,
+        operand: &Operand,
+    ) -> Result<Value<'llvm>, ModuleCodegenCompileErr> {
+        Ok(match operand {
+            Operand::Global(id) => {
+                let global = self.get_global_by_id(id);
+                let global_name = CString::new(global.name())?;
+                let llvm_global = self
+                    .llvm_module()
+                    .get_named_global(&global_name)
+                    .ok_or_else(|| {
+                        ModuleCodegenCompileErr::LLVMGlobalNotFound(
+                            global_name.to_string_lossy().to_string(),
+                        )
+                    })?;
+                let ty = self.convert_type_into_llvm_type(&global.value_type());
+
+                self.builder().v2_load(ty, llvm_global, c"")
+            }
+            Operand::Local(id) => {
+                let local = self.get_local_by_id(id);
+                let local_value = ctx.get_local(*id).ok_or_else(|| {
+                    ModuleCodegenCompileErr::LLVMLocalNotFound(local.name().to_string())
+                })?;
+                match local_value {
+                    LocalValue::Ssa(value) => *value,
+                    LocalValue::_Slot(ptr) => {
+                        let ty = self.convert_type_into_llvm_type(local.ty());
+                        self.builder().v2_load(ty, *ptr, c"")
+                    }
+                }
+            }
+            Operand::Str(value) => {
+                let value = CString::new(value.as_str())?;
+                self.builder().global_string_ptr(&value)
+            }
+            Operand::Num(value) => self.llvm_module().type_f64().const_f64(*value),
+            Operand::Bool(value) => self
+                .llvm_module()
+                .type_f64()
+                .const_f64(JSValue::from(*value).as_f64()),
+        })
     }
 }

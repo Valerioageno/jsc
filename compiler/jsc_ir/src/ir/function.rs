@@ -1,9 +1,8 @@
 use std::fmt;
 
 use jsc_ast::swc::ast::FnDecl;
-use la_arena::Arena;
 
-use crate::{BasicBlock, BlockId, Instruction, LocalId, Module, ModuleDisplay, Terminator, Ty};
+use crate::{BlockId, LocalId, Module, ModuleDisplay, Ty};
 
 /// The Function IR node.
 ///
@@ -14,7 +13,7 @@ pub struct Function {
     declare: bool,
     return_type: Ty,
     parameters: Vec<LocalId>,
-    blocks: Arena<BasicBlock>,
+    blocks: Vec<BlockId>,
 }
 
 impl Function {
@@ -24,7 +23,7 @@ impl Function {
             declare,
             return_type,
             parameters: Vec::new(),
-            blocks: Arena::default(),
+            blocks: Vec::new(),
         }
     }
 
@@ -44,24 +43,15 @@ impl Function {
         &self.parameters
     }
 
-    pub fn blocks(&self) -> &Arena<BasicBlock> {
+    pub fn blocks(&self) -> &[BlockId] {
         &self.blocks
     }
 
+    pub(crate) fn register_block(&mut self, id: BlockId) {
+        self.blocks.push(id);
+    }
     pub fn add_parameter(&mut self, param: LocalId) {
         self.parameters.push(param);
-    }
-
-    pub fn add_block(&mut self, name: impl Into<String>) -> BlockId {
-        self.blocks.alloc(BasicBlock::new(name))
-    }
-
-    pub fn push_instruction(&mut self, block: BlockId, instruction: Instruction) {
-        self.blocks[block].push_instruction(instruction);
-    }
-
-    pub fn set_block_terminator(&mut self, block: BlockId, terminator: Terminator) {
-        self.blocks[block].set_terminator(terminator);
     }
 
     pub fn display<'a>(&'a self, module: &'a Module) -> ModuleDisplay<'a, Self> {
@@ -98,8 +88,13 @@ impl fmt::Display for ModuleDisplay<'_, Function> {
             function.name(),
             function.return_type()
         )?;
-        for (_, block) in function.blocks().iter() {
-            write!(f, "\n{}", block.display(self.module()))?;
+
+        for block_id in function.blocks() {
+            write!(
+                f,
+                "\n{}",
+                self.module().block(*block_id).display(self.module())
+            )?;
         }
         Ok(())
     }
