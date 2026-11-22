@@ -4,7 +4,7 @@ mod utils;
 fn it_creates_global_booleans() {
     utils::assert_js_llvm_ir(
         r#"
-        declare function myFunction(a: boolean, b: boolean);
+        declare function myFunction(a: boolean, b: boolean): void;
 
         const x: boolean = true;
         const y: boolean = false;

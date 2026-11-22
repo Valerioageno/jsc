@@ -4,7 +4,7 @@ mod utils;
 fn it_builds_an_object() {
     utils::assert_js_ir(
         r#"
-        declare function myFunction(obj: any);
+        declare function myFunction(obj: any): void;
 
         const x = { a: 10, b: 50 };
 
@@ -37,7 +37,7 @@ fn it_builds_an_object() {
 fn it_builds_a_nested_object() {
     utils::assert_js_ir(
         r#"
-        declare function myFunction(obj: any);
+        declare function myFunction(obj: any): void;
 
         const x = { a: 10, b: 50, c: { a: 40, b: 12 }};
 

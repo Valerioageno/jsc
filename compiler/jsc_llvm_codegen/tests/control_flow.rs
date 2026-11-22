@@ -4,7 +4,7 @@ mod utils;
 fn it_defines_global_if_statement() {
     utils::assert_js_llvm_ir(
         r#"
-        declare function printNumber(value: number);
+        declare function printNumber(value: number): void;
 
         const x: boolean = true;
 

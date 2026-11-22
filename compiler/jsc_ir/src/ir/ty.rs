@@ -45,7 +45,8 @@ impl From<&TsKeywordType> for Ty {
             TsKeywordTypeKind::TsAnyKeyword
             | TsKeywordTypeKind::TsNumberKeyword
             | TsKeywordTypeKind::TsBooleanKeyword => Self::JsValue,
-            _ => Self::Void,
+            TsKeywordTypeKind::TsVoidKeyword => Self::Void,
+            _ => Self::JsValue,
         }
     }
 }
@@ -59,7 +60,7 @@ impl From<&Option<Box<TsTypeAnn>>> for Ty {
                 TsEntityName::Ident(ident) if &*ident.sym == "ptr" => Self::Ptr,
                 _ => Self::Void,
             },
-            _ => Self::Void,
+            _ => Self::JsValue,
         }
     }
 }

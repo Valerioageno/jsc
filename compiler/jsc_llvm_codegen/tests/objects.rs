@@ -4,7 +4,7 @@ mod utils;
 fn it_generates_a_global_object() {
     utils::assert_js_llvm_ir(
         r#"
-        declare function myFunction(obj: any);
+        declare function myFunction(obj: any): void;
 
         const x = { a: 10, b: 50 };
 
@@ -41,7 +41,7 @@ fn it_generates_a_global_object() {
 fn it_generates_a_nested_global_object() {
     utils::assert_js_llvm_ir(
         r#"
-        declare function myFunction(obj: any);
+        declare function myFunction(obj: any): void;
 
         const x = { a: 10, b: 50, c: { a: 40, b: 12 }};
 

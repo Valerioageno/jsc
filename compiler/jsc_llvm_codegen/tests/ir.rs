@@ -4,7 +4,7 @@ mod utils;
 fn it_generates_a_basic_program() {
     utils::assert_js_llvm_ir(
         r#"
-        declare function myFunction(a: number);
+        declare function myFunction(a: number): void;
 
         const x = 10 + 5;
 
@@ -29,9 +29,9 @@ fn it_generates_a_basic_program() {
 fn it_generates_local_variables() {
     utils::assert_js_llvm_ir(
         r#"
-        declare function externalFn(a: number);
+        declare function externalFn(a: number): void;
 
-        function myFunction() {
+        function myFunction(): void {
             const a = 10
             externalFn(a)
         }
