@@ -2,8 +2,7 @@ use std::ffi::CString;
 
 use jsc_abi::JSValue;
 use jsc_ir::{
-    BlockId, Function, Global, GlobalInit, Instruction, LocalId, Module as IrModule, Operand,
-    Terminator, Ty,
+    BlockId, Function, Global, GlobalInit, Instruction, Module as IrModule, Operand, Terminator,
 };
 
 use crate::basic_block::BasicBlock;
