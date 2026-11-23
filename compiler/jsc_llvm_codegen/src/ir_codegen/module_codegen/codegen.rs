@@ -221,24 +221,6 @@ impl<'llvm> ModuleCodegen<'llvm> {
         Ok(())
     }
 
-    pub(crate) fn build_convert_type_instruction(
-        &self,
-        ctx: &mut FnCtx<'llvm>,
-        value: &Operand,
-        destination: &LocalId,
-        target_ty: &Ty,
-    ) -> CompilationResult {
-        let value = self.build_operand(ctx, value)?;
-
-        let converted = match target_ty {
-            Ty::Bool => self.condition_to(value),
-            _ => value,
-        };
-
-        ctx.push_local(*destination, LocalValue::Ssa(converted));
-        Ok(())
-    }
-
     pub(crate) fn build_operand(
         &self,
         ctx: &FnCtx<'llvm>,
