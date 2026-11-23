@@ -6,6 +6,7 @@ use jsc_ast::swc::ast::{TsEntityName, TsKeywordType, TsKeywordTypeKind, TsType, 
 /// that simplifies the LLVM IR build phase.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ty {
+    /// LLVM IR -> void type
     Void,
     /// NanBoxed value. When this value is a pointer,
     /// the allocation/free logic is handled by the GC.

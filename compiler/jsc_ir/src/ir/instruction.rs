@@ -78,9 +78,10 @@ impl fmt::Display for ModuleDisplay<'_, Instruction> {
                 let operand: String = match value {
                     Operand::Global(id) => self.module().globals()[*id].name().to_string(),
                     Operand::Local(id) => self.module().locals()[*id].name().to_string(),
-                    Operand::Num(val) => val.to_string(),
+                    Operand::Value(val) => val.to_string(),
                     Operand::Str(val) => val.clone(),
                     Operand::Bool(val) => val.to_string(),
+                    Operand::Void => "void".to_string(),
                 };
 
                 writeln!(

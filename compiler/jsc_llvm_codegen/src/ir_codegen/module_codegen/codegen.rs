@@ -171,9 +171,14 @@ impl<'llvm> ModuleCodegen<'llvm> {
 
     fn build_terminator(&self, term: &Terminator, ctx: &FnCtx<'llvm>) -> CompilationResult {
         match term {
-            Terminator::ReturnVoid => {
-                self.builder.ret(self.module.type_void().const_void());
-            }
+            Terminator::Return { op } => match op {
+                Operand::Void => self.builder.ret(self.module.type_void().const_void()),
+                _ => self.builder.ret(
+                    self.module
+                        .type_f64()
+                        .const_f64(JSValue::UNDEFINED.as_f64()),
+                ),
+            },
             Terminator::Jump { block } => {
                 self.builder.br(self.llvm_block(ctx, *block)?);
             }
@@ -258,7 +263,8 @@ impl<'llvm> ModuleCodegen<'llvm> {
                 let value = CString::new(value.as_str())?;
                 self.builder().global_string_ptr(&value)
             }
-            Operand::Num(value) => self.llvm_module().type_f64().const_f64(*value),
+            Operand::Value(value) => self.llvm_module().type_f64().const_f64(value.as_f64()),
+            Operand::Void => self.llvm_module().type_void().const_void(),
             Operand::Bool(value) => self
                 .llvm_module()
                 .type_f64()

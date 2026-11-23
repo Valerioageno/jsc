@@ -5,7 +5,7 @@ use super::{BlockId, Module, ModuleDisplay, Operand};
 #[derive(Clone, Debug, PartialEq)]
 pub enum Terminator {
     /// TODO: Update this into `Return { ty: Ty }` to allow different return payloads
-    ReturnVoid,
+    Return { op: Operand },
     /// Jump on a given block according to a specific condition
     Branch {
         condition: Operand,
@@ -20,12 +20,16 @@ impl Terminator {
     pub fn display<'a>(&'a self, module: &'a Module) -> ModuleDisplay<'a, Self> {
         ModuleDisplay::new(self, module)
     }
+
+    pub fn void() -> Self {
+        Self::Return { op: Operand::Void }
+    }
 }
 
 impl fmt::Display for ModuleDisplay<'_, Terminator> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.item() {
-            Terminator::ReturnVoid => write!(f, "return void"),
+            Terminator::Return { op } => write!(f, "return {}", op.display(self.module())),
             Terminator::Branch {
                 condition,
                 if_then,

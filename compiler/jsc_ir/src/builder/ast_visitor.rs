@@ -1,7 +1,7 @@
 use jsc_abi::JSValue;
 use jsc_ast::swc::visit::Visit;
 
-use crate::{IrBuilder, Terminator, Ty};
+use crate::{IrBuilder, Operand, Terminator, Ty};
 
 use super::fn_ctx::FnCtx;
 use super::utils::const_eval;
@@ -72,7 +72,18 @@ impl Visit for IrBuilder<'_> {
                 self.lower_fn_body(&mut ctx, body);
             }
 
-            self.terminate(&ctx, Terminator::ReturnVoid);
+            let ret_type = Ty::from(&node.function.return_type);
+
+            // TODO: Add support for return statement declared in the mutator
+            match ret_type {
+                Ty::Void => self.terminate(&ctx, Terminator::void()),
+                _ => self.terminate(
+                    &ctx,
+                    Terminator::Return {
+                        op: Operand::Value(JSValue::UNDEFINED),
+                    },
+                ),
+            }
         }
     }
 

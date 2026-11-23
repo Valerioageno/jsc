@@ -56,7 +56,7 @@ impl IrBuilder<'_> {
             .args
             .iter()
             .map(|arg| match self.lower_expr(ctx, &arg.expr) {
-                LoweredExpr::Const(n) => Some(Operand::Num(n.as_f64())),
+                LoweredExpr::Const(n) => Some(Operand::Value(n)),
                 LoweredExpr::Value(op, _) => Some(op),
                 LoweredExpr::Unsupported => None,
             })
@@ -107,7 +107,7 @@ impl IrBuilder<'_> {
         let test_tmp_local = self.create_tmp_local(ctx, Ty::Bool);
         let value = match test {
             LoweredExpr::Value(op, _) => op,
-            LoweredExpr::Const(v) => Operand::Num(v.as_f64()),
+            LoweredExpr::Const(v) => Operand::Value(v),
             LoweredExpr::Unsupported => return,
         };
         self.append_instruction(
@@ -221,7 +221,7 @@ impl IrBuilder<'_> {
             };
 
             let value = match self.lower_expr(ctx, value) {
-                LoweredExpr::Const(n) => Operand::Num(n.as_f64()),
+                LoweredExpr::Const(n) => Operand::Value(n),
                 LoweredExpr::Value(op, _) => op,
                 LoweredExpr::Unsupported => continue,
             };

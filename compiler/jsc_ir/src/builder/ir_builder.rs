@@ -63,7 +63,7 @@ impl<'a> IrBuilder<'a> {
             }
         }
 
-        self.terminate(&ctx, Terminator::ReturnVoid);
+        self.terminate(&ctx, Terminator::void());
 
         self.ir.clone()
     }

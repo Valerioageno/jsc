@@ -1,5 +1,7 @@
 use std::fmt;
 
+use jsc_abi::JSValue;
+
 use crate::{GlobalId, LocalId, Module, ModuleDisplay};
 
 /// An instruction input
@@ -7,9 +9,10 @@ use crate::{GlobalId, LocalId, Module, ModuleDisplay};
 pub enum Operand {
     Global(GlobalId),
     Local(LocalId),
-    Num(f64),
+    Value(JSValue),
     Str(String),
     Bool(bool),
+    Void,
 }
 
 impl Operand {
@@ -23,9 +26,10 @@ impl fmt::Display for ModuleDisplay<'_, Operand> {
         match self.item() {
             Operand::Global(id) => write!(f, "global {}", self.module().globals()[*id].name()),
             Operand::Local(id) => write!(f, "local {}", self.module().locals()[*id].name()),
-            Operand::Num(value) => write!(f, "{:?}", value),
+            Operand::Value(value) => write!(f, "{}", value),
             Operand::Str(value) => write!(f, "\"{}\"", value),
             Operand::Bool(value) => write!(f, "{value}"),
+            Operand::Void => write!(f, "void"),
         }
     }
 }
