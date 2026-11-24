@@ -9,8 +9,8 @@ use llvm_sys::core::{
     LLVMAddIncoming, LLVMBuildAlloca, LLVMBuildArrayAlloca, LLVMBuildBitCast, LLVMBuildBr,
     LLVMBuildCall2, LLVMBuildCondBr, LLVMBuildFAdd, LLVMBuildFCmp, LLVMBuildFDiv, LLVMBuildFSub,
     LLVMBuildGEP2, LLVMBuildICmp, LLVMBuildLoad2, LLVMBuildOr, LLVMBuildPhi, LLVMBuildRet,
-    LLVMBuildStore, LLVMCreateBuilderInContext, LLVMDisposeBuilder, LLVMGetInsertBlock,
-    LLVMPositionBuilderAtEnd,
+    LLVMBuildSelect, LLVMBuildStore, LLVMCreateBuilderInContext, LLVMDisposeBuilder,
+    LLVMGetInsertBlock, LLVMPositionBuilderAtEnd,
 };
 
 use llvm_sys::prelude::{LLVMBasicBlockRef, LLVMBuilderRef, LLVMValueRef};
@@ -27,6 +27,38 @@ pub struct Builder<'llvm> {
 impl<'llvm> Builder<'llvm> {
     pub fn value_ref(&self) -> LLVMBuilderRef {
         self.builder
+    }
+
+    pub fn fcmp_oeq(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {
+        let value_ref = unsafe {
+            LLVMBuildFCmp(
+                self.builder,
+                LLVMRealPredicate::LLVMRealOEQ,
+                lhs.value_ref(),
+                rhs.value_ref(),
+                c"fcmp_oeq".as_ptr(),
+            )
+        };
+        Value::new(value_ref)
+    }
+
+    /// Select a value given a condition
+    pub fn select(
+        &self,
+        condition: Value<'llvm>,
+        if_true: Value<'llvm>,
+        if_false: Value<'llvm>,
+    ) -> Value<'llvm> {
+        let value_ref = unsafe {
+            LLVMBuildSelect(
+                self.builder,
+                condition.value_ref(),
+                if_true.value_ref(),
+                if_false.value_ref(),
+                c"select".as_ptr(),
+            )
+        };
+        Value::new(value_ref)
     }
 
     /// Position the IR Builder at the end of the given Basic Block.

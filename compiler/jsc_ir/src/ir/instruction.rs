@@ -1,10 +1,23 @@
-use std::fmt;
+use std::fmt::{self, Display};
 
 use jsc_abi::JSValue;
 
 use crate::{FuncId, LocalId, Module, ModuleDisplay, Operand};
 
 use super::{GlobalId, Ty};
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum OpType {
+    StrictEq,
+}
+
+impl Display for OpType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::StrictEq => write!(f, "==="),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Instruction {
@@ -22,6 +35,12 @@ pub enum Instruction {
         value: Operand,
         destination: LocalId,
         target_ty: Ty,
+    },
+    BinaryOp {
+        lhs: Operand,
+        rhs: Operand,
+        op_type: OpType,
+        destination: LocalId,
     },
 }
 
@@ -66,6 +85,23 @@ impl fmt::Display for ModuleDisplay<'_, Instruction> {
             Instruction::LocalBinding { local, value } => {
                 let local = &self.module().locals()[*local];
                 writeln!(f, "local {}: {} = {}", local.name(), local.ty(), value)
+            }
+            Instruction::BinaryOp {
+                lhs,
+                rhs,
+                op_type,
+                destination,
+            } => {
+                let destination = &self.module().locals()[*destination];
+                writeln!(
+                    f,
+                    "local {}: {} = {} {} {}",
+                    destination.name(),
+                    destination.ty(),
+                    lhs.display(self.module()),
+                    op_type,
+                    rhs.display(self.module())
+                )
             }
             Instruction::StoreGlobal { global, value } => {
                 let global = &self.module().globals()[*global];

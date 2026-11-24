@@ -3,7 +3,9 @@ use crate::CompilationResult;
 use crate::ir_codegen::error::ModuleCodegenCompileErr;
 use crate::ir_codegen::module_codegen::ModuleCodegen;
 use crate::type_::Type;
-use jsc_ir::{FuncId, GlobalId, LocalId, Operand, Ty};
+use crate::value::Value;
+use jsc_abi::JSValue;
+use jsc_ir::{FuncId, GlobalId, LocalId, OpType, Operand, Ty};
 use std::ffi::CString;
 
 use super::fn_ctx::{FnCtx, LocalValue};
@@ -125,5 +127,41 @@ impl<'llvm> ModuleCodegen<'llvm> {
         }
 
         Ok(())
+    }
+
+    pub(crate) fn build_binary_op_instruction(
+        &self,
+        ctx: &mut FnCtx<'llvm>,
+        lhs: &Operand,
+        rhs: &Operand,
+        op_type: &OpType,
+        destination: &LocalId,
+    ) -> CompilationResult {
+        let lhs = self.build_operand(ctx, lhs)?;
+        let rhs = self.build_operand(ctx, rhs)?;
+
+        let result = match op_type {
+            OpType::StrictEq => self.build_strict_eq(lhs, rhs),
+        };
+
+        ctx.push_local(*destination, LocalValue::Ssa(result));
+        Ok(())
+    }
+
+    fn build_strict_eq(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {
+        let i64_ty = self.llvm_module().type_i64();
+        let f64_ty = self.llvm_module().type_f64();
+
+        let numbers_equal = self.builder().fcmp_oeq(lhs, rhs);
+        let lhs_bits = self.builder().bitcast(lhs, i64_ty);
+        let rhs_bits = self.builder().bitcast(rhs, i64_ty);
+        let tagged_equal = self.builder().icmp_eq(lhs_bits, rhs_bits);
+        let is_equal = self.builder().or(numbers_equal, tagged_equal);
+
+        self.builder().select(
+            is_equal,
+            f64_ty.const_f64(JSValue::TRUE.as_f64()),
+            f64_ty.const_f64(JSValue::FALSE.as_f64()),
+        )
     }
 }

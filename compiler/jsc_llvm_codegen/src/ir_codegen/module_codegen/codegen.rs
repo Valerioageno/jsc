@@ -221,6 +221,12 @@ impl<'llvm> ModuleCodegen<'llvm> {
                 destination,
                 target_ty,
             } => self.build_convert_type_instruction(ctx, value, destination, target_ty)?,
+            Instruction::BinaryOp {
+                lhs,
+                rhs,
+                op_type,
+                destination,
+            } => self.build_binary_op_instruction(ctx, lhs, rhs, op_type, destination)?,
         }
         Ok(())
     }

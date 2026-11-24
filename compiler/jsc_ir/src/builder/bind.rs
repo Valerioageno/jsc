@@ -34,7 +34,17 @@ impl IrBuilder<'_> {
 
     /// Bind a local variable within a funcion.
     pub(crate) fn bind_local(&mut self, ctx: &mut FnCtx, sym: &Symbol, init: &Expr) {
-        match self.lower_expr(ctx, init) {
+        let expr = self.lower_expr(ctx, init);
+        self.bind_local_from_lowered_expr(ctx, sym, expr)
+    }
+
+    pub(crate) fn bind_local_from_lowered_expr(
+        &mut self,
+        ctx: &mut FnCtx,
+        sym: &Symbol,
+        expr: LoweredExpr,
+    ) {
+        match expr {
             LoweredExpr::Const(n) => {
                 let local = self.create_local(ctx, sym.name().to_string(), Ty::JsValue);
                 ctx.register_local(sym.id(), local);

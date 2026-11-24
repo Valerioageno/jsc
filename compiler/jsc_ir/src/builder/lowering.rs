@@ -1,12 +1,12 @@
 use jsc_abi::JSValue;
 use jsc_ast::swc::ast::{
-    BlockStmt, CallExpr, Decl, Expr, ExprStmt, FunctionBody, Ident, IfStmt, Lit, ObjectLit,
-    PropName, PropOrSpread, Stmt, VarDecl,
+    BinExpr, BlockStmt, CallExpr, Decl, Expr, ExprStmt, FunctionBody, Ident, IfStmt, Lit,
+    ObjectLit, PropName, PropOrSpread, Stmt, VarDecl,
 };
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::ScopeKind;
 
-use crate::{BlockId, Instruction, IrBuilder, Operand, PreludeFn, Terminator, Ty};
+use crate::{BlockId, Instruction, IrBuilder, OpType, Operand, PreludeFn, Terminator, Ty};
 
 use super::fn_ctx::FnCtx;
 
@@ -15,6 +15,16 @@ pub enum LoweredExpr {
     Const(JSValue),
     Unsupported,
     Value(Operand, Ty),
+}
+
+impl LoweredExpr {
+    pub fn into_operand(self) -> Option<Operand> {
+        match self {
+            Self::Value(op, _) => Some(op),
+            Self::Const(value) => Some(Operand::Value(value)),
+            Self::Unsupported => None,
+        }
+    }
 }
 
 fn as_key_value(prop: &PropOrSpread) -> Option<(String, &Expr)> {
@@ -55,11 +65,7 @@ impl IrBuilder<'_> {
         let args = call
             .args
             .iter()
-            .map(|arg| match self.lower_expr(ctx, &arg.expr) {
-                LoweredExpr::Const(n) => Some(Operand::Value(n)),
-                LoweredExpr::Value(op, _) => Some(op),
-                LoweredExpr::Unsupported => None,
-            })
+            .map(|arg| self.lower_expr(ctx, &arg.expr).into_operand())
             .collect::<Option<Vec<_>>>()?;
 
         Some(Instruction::Call {
@@ -176,6 +182,47 @@ impl IrBuilder<'_> {
         }
     }
 
+    pub(crate) fn lower_bin_expr(&mut self, ctx: &mut FnCtx, bin_expr: &BinExpr) -> LoweredExpr {
+        let left = self.lower_expr(ctx, &bin_expr.left);
+        let right = self.lower_expr(ctx, &bin_expr.right);
+
+        if let LoweredExpr::Const(left) = left
+            && let LoweredExpr::Const(right) = right
+        {
+            return match bin_expr.op {
+                jsc_ast::swc::ast::BinaryOp::Add => LoweredExpr::Const(left + right),
+                jsc_ast::swc::ast::BinaryOp::Sub => LoweredExpr::Const(left - right),
+                jsc_ast::swc::ast::BinaryOp::Mul => LoweredExpr::Const(left * right),
+                jsc_ast::swc::ast::BinaryOp::Div => LoweredExpr::Const(left / right),
+                jsc_ast::swc::ast::BinaryOp::EqEqEq => {
+                    LoweredExpr::Const(JSValue::from(left.strict_equals(&right)))
+                }
+                _ => LoweredExpr::Unsupported,
+            };
+        }
+
+        match bin_expr.op {
+            jsc_ast::swc::ast::BinaryOp::EqEqEq => {
+                let (Some(lhs), Some(rhs)) = (left.into_operand(), right.into_operand()) else {
+                    return LoweredExpr::Unsupported;
+                };
+                let destination = self.create_tmp_local(ctx, Ty::JsValue);
+                self.append_instruction(
+                    ctx,
+                    Instruction::BinaryOp {
+                        lhs,
+                        rhs,
+                        op_type: OpType::StrictEq,
+                        destination,
+                    },
+                );
+
+                LoweredExpr::Value(Operand::Local(destination), Ty::JsValue)
+            }
+            _ => LoweredExpr::Unsupported,
+        }
+    }
+
     pub(crate) fn lower_expr(&mut self, ctx: &mut FnCtx, expr: &Expr) -> LoweredExpr {
         match expr {
             Expr::Lit(lit) => match lit {
@@ -183,21 +230,9 @@ impl IrBuilder<'_> {
                 Lit::Bool(b) => LoweredExpr::Const(JSValue::from(b.value)),
                 _ => LoweredExpr::Unsupported,
             },
+            Expr::Bin(bin_expr) => self.lower_bin_expr(ctx, bin_expr),
             Expr::Paren(p) => self.lower_expr(ctx, &p.expr),
             Expr::Object(obj) => self.lower_object(ctx, obj),
-            Expr::Bin(binary) => match (
-                self.lower_expr(ctx, &binary.left),
-                self.lower_expr(ctx, &binary.right),
-            ) {
-                (LoweredExpr::Const(left), LoweredExpr::Const(right)) => match binary.op {
-                    jsc_ast::swc::ast::BinaryOp::Add => LoweredExpr::Const(left + right),
-                    jsc_ast::swc::ast::BinaryOp::Sub => LoweredExpr::Const(left - right),
-                    jsc_ast::swc::ast::BinaryOp::Mul => LoweredExpr::Const(left * right),
-                    jsc_ast::swc::ast::BinaryOp::Div => LoweredExpr::Const(left / right),
-                    _ => LoweredExpr::Unsupported,
-                },
-                _ => LoweredExpr::Unsupported,
-            },
             Expr::Ident(ident) => self
                 .resolve_ident(ctx, ident)
                 .map_or(LoweredExpr::Unsupported, |op| {
