@@ -88,6 +88,10 @@ impl<'a> Visit for StaticAnalyzer<'a> {
             jsc_ast::swc::ast::Expr::Call(call_expr) => self.visit_call_expr(call_expr),
             jsc_ast::swc::ast::Expr::Member(member_expr) => self.visit_member_expr(member_expr),
             jsc_ast::swc::ast::Expr::Object(object_lit) => self.visit_object_lit(object_lit),
+            jsc_ast::swc::ast::Expr::Bin(bin_expr) => {
+                self.visit_expr(&bin_expr.left);
+                self.visit_expr(&bin_expr.right);
+            }
             _ => {}
         }
     }
