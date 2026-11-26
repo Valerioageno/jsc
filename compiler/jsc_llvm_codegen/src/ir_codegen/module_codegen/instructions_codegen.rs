@@ -142,6 +142,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
 
         let result = match op_type {
             OpType::StrictEq => self.build_strict_eq(lhs, rhs),
+            OpType::Div => self.builder().fdiv(lhs, rhs),
         };
 
         ctx.push_local(*destination, LocalValue::Ssa(result));

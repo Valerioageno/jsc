@@ -35,3 +35,35 @@ fn it_declare_a_strict_equal_expr() {
         "#,
     );
 }
+
+#[test]
+fn it_declare_a_division_expr() {
+    utils::assert_js_llvm_ir(
+        r#"
+        declare function log(arg: any): void;
+
+        function printHalf(arg: number) {
+            const half = arg / 2
+            log(half)
+        }
+
+        printHalf(10)
+        "#,
+        r#"
+        declare void @log(double)
+
+        define double @printHalf(double %arg) {
+        entry:
+          %fdiv = fdiv double %arg, 2.000000e+00
+          call void @log(double %fdiv)
+          ret double 0x7FF8000000000000
+        }
+
+        define void @main() {
+        entry:
+          %0 = call double @printHalf(double 1.000000e+01)
+          ret void
+        }
+        "#,
+    );
+}

@@ -9,12 +9,14 @@ use super::{GlobalId, Ty};
 #[derive(Clone, Debug, PartialEq)]
 pub enum OpType {
     StrictEq,
+    Div,
 }
 
 impl Display for OpType {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::StrictEq => write!(f, "==="),
+            Self::Div => write!(f, "/"),
         }
     }
 }

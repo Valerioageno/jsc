@@ -202,6 +202,25 @@ impl IrBuilder<'_> {
         }
 
         match bin_expr.op {
+            jsc_ast::swc::ast::BinaryOp::Div => {
+                let (Some(lhs), Some(rhs)) = (left.into_operand(), right.into_operand()) else {
+                    return LoweredExpr::Unsupported;
+                };
+
+                let destination = self.create_tmp_local(ctx, Ty::JsValue);
+
+                self.append_instruction(
+                    ctx,
+                    Instruction::BinaryOp {
+                        lhs,
+                        rhs,
+                        op_type: OpType::Div,
+                        destination,
+                    },
+                );
+
+                LoweredExpr::Value(Operand::Local(destination), Ty::JsValue)
+            }
             jsc_ast::swc::ast::BinaryOp::EqEqEq => {
                 let (Some(lhs), Some(rhs)) = (left.into_operand(), right.into_operand()) else {
                     return LoweredExpr::Unsupported;
