@@ -141,7 +141,10 @@ impl<'llvm> ModuleCodegen<'llvm> {
         let rhs = self.build_operand(ctx, rhs)?;
 
         let result = match op_type {
-            OpType::StrictEq => self.build_strict_eq(lhs, rhs),
+            OpType::StrictEq => self.build_strict_equality(lhs, rhs, JSValue::TRUE, JSValue::FALSE),
+            OpType::StrictNotEq => {
+                self.build_strict_equality(lhs, rhs, JSValue::FALSE, JSValue::TRUE)
+            }
             OpType::Div => self.builder().fdiv(lhs, rhs),
         };
 
@@ -149,7 +152,13 @@ impl<'llvm> ModuleCodegen<'llvm> {
         Ok(())
     }
 
-    fn build_strict_eq(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {
+    fn build_strict_equality(
+        &self,
+        lhs: Value<'llvm>,
+        rhs: Value<'llvm>,
+        when_equal: JSValue,
+        when_not_equal: JSValue,
+    ) -> Value<'llvm> {
         let i64_ty = self.llvm_module().type_i64();
         let f64_ty = self.llvm_module().type_f64();
 
@@ -161,8 +170,8 @@ impl<'llvm> ModuleCodegen<'llvm> {
 
         self.builder().select(
             is_equal,
-            f64_ty.const_f64(JSValue::TRUE.as_f64()),
-            f64_ty.const_f64(JSValue::FALSE.as_f64()),
+            f64_ty.const_f64(when_equal.as_f64()),
+            f64_ty.const_f64(when_not_equal.as_f64()),
         )
     }
 }

@@ -9,6 +9,7 @@ use super::{GlobalId, Ty};
 #[derive(Clone, Debug, PartialEq)]
 pub enum OpType {
     StrictEq,
+    StrictNotEq,
     Div,
 }
 
@@ -17,6 +18,7 @@ impl Display for OpType {
         match self {
             Self::StrictEq => write!(f, "==="),
             Self::Div => write!(f, "/"),
+            Self::StrictNotEq => write!(f, "!=="),
         }
     }
 }

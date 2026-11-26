@@ -69,3 +69,35 @@ fn it_declares_a_division_expression() {
         "#,
     );
 }
+
+#[test]
+fn it_declare_a_strict_not_equal_expr() {
+    utils::assert_js_ir(
+        r#"
+        declare function log(arg: number): void;
+
+        function printBool(arg1: number) {
+            const test = arg1 !== 10
+            log(test)
+        }
+
+        printBool(10)
+        "#,
+        r#"
+        module program
+        declare function log(arg: jsvalue): void
+
+        define function printBool(arg1: jsvalue): jsvalue
+          block entry:
+            local tmp0: jsvalue = local arg1 !== 10.0 
+            call function log(local tmp0): void
+
+            return undefined
+
+        define function main(): void
+          block entry:
+            call function printBool(10.0): jsvalue
+            return void
+        "#,
+    );
+}

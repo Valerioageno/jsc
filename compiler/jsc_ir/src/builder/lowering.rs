@@ -201,45 +201,30 @@ impl IrBuilder<'_> {
             };
         }
 
-        match bin_expr.op {
-            jsc_ast::swc::ast::BinaryOp::Div => {
-                let (Some(lhs), Some(rhs)) = (left.into_operand(), right.into_operand()) else {
-                    return LoweredExpr::Unsupported;
-                };
+        let op_type = match bin_expr.op {
+            jsc_ast::swc::ast::BinaryOp::Div => OpType::Div,
+            jsc_ast::swc::ast::BinaryOp::EqEqEq => OpType::StrictEq,
+            jsc_ast::swc::ast::BinaryOp::NotEqEq => OpType::StrictNotEq,
+            _ => return LoweredExpr::Unsupported,
+        };
 
-                let destination = self.create_tmp_local(ctx, Ty::JsValue);
+        let (Some(lhs), Some(rhs)) = (left.into_operand(), right.into_operand()) else {
+            return LoweredExpr::Unsupported;
+        };
 
-                self.append_instruction(
-                    ctx,
-                    Instruction::BinaryOp {
-                        lhs,
-                        rhs,
-                        op_type: OpType::Div,
-                        destination,
-                    },
-                );
+        let destination = self.create_tmp_local(ctx, Ty::JsValue);
 
-                LoweredExpr::Value(Operand::Local(destination), Ty::JsValue)
-            }
-            jsc_ast::swc::ast::BinaryOp::EqEqEq => {
-                let (Some(lhs), Some(rhs)) = (left.into_operand(), right.into_operand()) else {
-                    return LoweredExpr::Unsupported;
-                };
-                let destination = self.create_tmp_local(ctx, Ty::JsValue);
-                self.append_instruction(
-                    ctx,
-                    Instruction::BinaryOp {
-                        lhs,
-                        rhs,
-                        op_type: OpType::StrictEq,
-                        destination,
-                    },
-                );
+        self.append_instruction(
+            ctx,
+            Instruction::BinaryOp {
+                lhs,
+                rhs,
+                op_type,
+                destination,
+            },
+        );
 
-                LoweredExpr::Value(Operand::Local(destination), Ty::JsValue)
-            }
-            _ => LoweredExpr::Unsupported,
-        }
+        LoweredExpr::Value(Operand::Local(destination), Ty::JsValue)
     }
 
     pub(crate) fn lower_expr(&mut self, ctx: &mut FnCtx, expr: &Expr) -> LoweredExpr {
