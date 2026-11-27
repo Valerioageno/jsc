@@ -212,6 +212,7 @@ impl IrBuilder<'_> {
             jsc_ast::swc::ast::BinaryOp::Div => OpType::Div,
             jsc_ast::swc::ast::BinaryOp::EqEqEq => OpType::StrictEq,
             jsc_ast::swc::ast::BinaryOp::NotEqEq => OpType::StrictNotEq,
+            jsc_ast::swc::ast::BinaryOp::LogicalAnd => OpType::LogicalAnd,
             _ => return LoweredExpr::Unsupported,
         };
 

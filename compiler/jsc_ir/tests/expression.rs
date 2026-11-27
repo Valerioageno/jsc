@@ -101,3 +101,36 @@ fn it_declare_a_strict_not_equal_expr() {
         "#,
     );
 }
+
+#[test]
+fn it_declare_an_and_expr() {
+    utils::assert_js_ir(
+        r#"
+        declare function log(arg: number): void;
+
+        function printBool(arg: boolean): void {
+            const test = arg && false;
+
+            log(test)
+        }
+
+        printBool(true)
+        "#,
+        r#"
+        module program
+        declare function log(arg: jsvalue): void
+
+        define function printBool(arg: jsvalue): void
+          block entry:
+            local tmp0: jsvalue = local arg && false
+            call function log(local tmp0): void
+
+            return void
+
+        define function main(): void
+          block entry:
+            call function printBool(true): void
+            return void
+        "#,
+    );
+}

@@ -145,11 +145,17 @@ impl<'llvm> ModuleCodegen<'llvm> {
             OpType::StrictNotEq => {
                 self.build_strict_equality(lhs, rhs, JSValue::FALSE, JSValue::TRUE)
             }
+            OpType::LogicalAnd => self.build_logic_and(lhs, rhs),
             OpType::Div => self.builder().fdiv(lhs, rhs),
         };
 
         ctx.push_local(*destination, LocalValue::Ssa(result));
         Ok(())
+    }
+
+    fn build_logic_and(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {
+        let lhs_is_truthy = self.condition_to(lhs);
+        self.builder().select(lhs_is_truthy, rhs, lhs)
     }
 
     fn build_strict_equality(
