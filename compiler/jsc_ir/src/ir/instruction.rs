@@ -12,6 +12,7 @@ pub enum OpType {
     StrictNotEq,
     Div,
     LogicalAnd,
+    LogicalOr,
 }
 
 impl Display for OpType {
@@ -21,6 +22,7 @@ impl Display for OpType {
             Self::Div => write!(f, "/"),
             Self::StrictNotEq => write!(f, "!=="),
             Self::LogicalAnd => write!(f, "&&"),
+            Self::LogicalOr => write!(f, "||"),
         }
     }
 }
