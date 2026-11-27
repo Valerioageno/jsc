@@ -1,8 +1,13 @@
+use jsc_abi::JSValue;
 use jsc_ast::swc::ast::{BinaryOp, Decl, Expr, Lit, ModuleDecl, ModuleItem, Stmt, VarDeclarator};
 
 pub(crate) fn const_eval(expr: &Expr) -> Option<f64> {
     match expr {
-        Expr::Lit(Lit::Num(n)) => Some(n.value),
+        Expr::Lit(lit) => match lit {
+            Lit::Bool(b) => Some(JSValue::from(b.value).as_f64()),
+            Lit::Num(n) => Some(n.value),
+            _ => None,
+        },
         Expr::Paren(p) => const_eval(&p.expr),
         Expr::Bin(b) => {
             let (l, r) = (const_eval(&b.left)?, const_eval(&b.right)?);

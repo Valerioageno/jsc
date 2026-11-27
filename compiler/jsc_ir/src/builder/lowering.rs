@@ -45,7 +45,10 @@ impl IrBuilder<'_> {
         let id = sym.id();
         let scope_kind = self.symbol_table.scope(sym.scope()).kind();
 
+        dbg!(scope_kind);
+
         if scope_kind == ScopeKind::GlobalScope || scope_kind == ScopeKind::Module {
+            dbg!(&self.globals.len());
             self.globals.get(&id).copied().map(Operand::Global)
         } else {
             ctx.local(id).map(Operand::Local)

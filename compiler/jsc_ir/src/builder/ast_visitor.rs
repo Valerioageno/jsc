@@ -89,6 +89,7 @@ impl Visit for IrBuilder<'_> {
 
     fn visit_var_decl(&mut self, node: &jsc_ast::swc::ast::VarDecl) {
         for declaration in &node.decls {
+            dbg!(declaration);
             let Some(ident) = declaration.name.as_ident() else {
                 continue;
             };

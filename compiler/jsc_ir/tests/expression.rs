@@ -167,3 +167,39 @@ fn it_declare_a_logical_or_expr() {
         "#,
     );
 }
+
+#[test]
+fn it_mixes_global_and_local_variables() {
+    utils::assert_js_ir(
+        r#"
+        declare function log(arg: number): void;
+
+        const x = true
+
+        function printBool(arg: boolean): void {
+            const test = arg && x;
+
+            log(test)
+        }
+
+        printBool(true)
+        "#,
+        r#"
+        module program
+        global x: jsvalue = true
+        declare function log(arg: jsvalue): void
+
+        define function printBool(arg: jsvalue): void
+          block entry:
+            local tmp0: jsvalue = local arg && global x
+            call function log(local tmp0): void
+
+            return void
+
+        define function main(): void
+          block entry:
+            call function printBool(true): void
+            return void
+        "#,
+    );
+}
