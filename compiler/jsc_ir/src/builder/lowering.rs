@@ -1,7 +1,7 @@
 use jsc_abi::JSValue;
 use jsc_ast::swc::ast::{
-    BinExpr, BlockStmt, CallExpr, Decl, Expr, ExprStmt, FunctionBody, Ident, IfStmt, Lit,
-    ObjectLit, PropName, PropOrSpread, Stmt, VarDecl,
+    AssignExpr, AssignOp, BinExpr, BlockStmt, CallExpr, Decl, Expr, ExprStmt, FunctionBody, Ident,
+    IfStmt, Lit, ObjectLit, PropName, PropOrSpread, Stmt, VarDecl,
 };
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::ScopeKind;
@@ -15,6 +15,8 @@ pub enum LoweredExpr {
     Const(JSValue),
     Unsupported,
     Value(Operand, Ty),
+    /// The expression doesn't require any assignment
+    Void,
 }
 
 impl LoweredExpr {
@@ -22,7 +24,7 @@ impl LoweredExpr {
         match self {
             Self::Value(op, _) => Some(op),
             Self::Const(value) => Some(Operand::Value(value)),
-            Self::Unsupported => None,
+            Self::Unsupported | Self::Void => None,
         }
     }
 }
@@ -114,7 +116,7 @@ impl IrBuilder<'_> {
         let value = match test {
             LoweredExpr::Value(op, _) => op,
             LoweredExpr::Const(v) => Operand::Value(v),
-            LoweredExpr::Unsupported => return,
+            LoweredExpr::Unsupported | LoweredExpr::Void => return,
         };
         self.append_instruction(
             ctx,
@@ -175,10 +177,15 @@ impl IrBuilder<'_> {
     }
 
     pub(crate) fn lower_expr_stmt(&mut self, ctx: &mut FnCtx, expr_stmt: &ExprStmt) {
-        if let Expr::Call(call) = &*expr_stmt.expr
-            && let Some(instruction) = self.lower_call(ctx, call)
-        {
-            self.append_instruction(ctx, instruction);
+        match &*expr_stmt.expr {
+            Expr::Call(call_expr) => {
+                if let Some(instruction) = self.lower_call(ctx, call_expr) {
+                    self.append_instruction(ctx, instruction);
+                }
+            }
+            expr => {
+                self.lower_expr(ctx, expr);
+            }
         }
     }
 
@@ -237,6 +244,7 @@ impl IrBuilder<'_> {
             Expr::Bin(bin_expr) => self.lower_bin_expr(ctx, bin_expr),
             Expr::Paren(p) => self.lower_expr(ctx, &p.expr),
             Expr::Object(obj) => self.lower_object(ctx, obj),
+            Expr::Assign(assign_expr) => self.lower_assign(ctx, assign_expr),
             Expr::Ident(ident) => self
                 .resolve_ident(ctx, ident)
                 .map_or(LoweredExpr::Unsupported, |op| {
@@ -244,6 +252,31 @@ impl IrBuilder<'_> {
                 }),
             _ => LoweredExpr::Unsupported,
         }
+    }
+
+    fn lower_assign(&mut self, ctx: &mut FnCtx, assign: &AssignExpr) -> LoweredExpr {
+        if assign.op != AssignOp::Assign {
+            return LoweredExpr::Unsupported;
+        }
+        let Some(member) = assign.left.as_simple().and_then(|s| s.as_member()) else {
+            return LoweredExpr::Unsupported;
+        };
+        let Some(key) = member.prop.as_ident().map(|i| i.sym.to_string()) else {
+            return LoweredExpr::Unsupported;
+        };
+        let Some(object) = self.lower_expr(ctx, &member.obj).into_operand() else {
+            return LoweredExpr::Unsupported;
+        };
+        let Some(value) = self.lower_expr(ctx, &assign.right).into_operand() else {
+            return LoweredExpr::Unsupported;
+        };
+
+        self.call_prelude(
+            ctx,
+            PreludeFn::SetObjectField,
+            vec![object, Operand::Str(key), value],
+        );
+        LoweredExpr::Void
     }
 
     pub(crate) fn lower_object(&mut self, ctx: &mut FnCtx, obj: &ObjectLit) -> LoweredExpr {
@@ -262,7 +295,7 @@ impl IrBuilder<'_> {
             let value = match self.lower_expr(ctx, value) {
                 LoweredExpr::Const(n) => Operand::Value(n),
                 LoweredExpr::Value(op, _) => op,
-                LoweredExpr::Unsupported => continue,
+                LoweredExpr::Unsupported | LoweredExpr::Void => continue,
             };
 
             self.call_prelude(

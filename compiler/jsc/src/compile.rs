@@ -246,6 +246,10 @@ impl Compiler {
                 llvm_codegen
                     .run_optimization_passes(&target_machine, self.codegen.opt_level.into());
 
+                if self.debug {
+                    llvm_codegen.dump();
+                }
+
                 llvm_codegen.compile_to_obj(&mut buffer, target_machine);
 
                 if !self.output_folder.exists()

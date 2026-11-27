@@ -28,7 +28,7 @@ impl IrBuilder<'_> {
                 self.globals.insert(sym.id(), g);
                 self.append_instruction(ctx, Instruction::new_store_global(g, op));
             }
-            LoweredExpr::Unsupported => {}
+            LoweredExpr::Unsupported | LoweredExpr::Void => {}
         }
     }
 

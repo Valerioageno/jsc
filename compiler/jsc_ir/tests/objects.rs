@@ -73,3 +73,37 @@ fn it_builds_a_nested_object() {
         "#,
     );
 }
+
+#[test]
+fn it_assigns_a_field_after_init() {
+    utils::assert_js_ir(
+        r#"
+        declare function myFunction(obj: any): void;
+
+        const x = { };
+
+        x.a = 10
+
+        myFunction(x)
+        "#,
+        r#"
+        module program
+
+        global x: jsvalue = null
+
+        declare function myFunction(obj: jsvalue): void
+
+        define function main(): void
+          block entry:
+            local tmp0: jsvalue = call function gc_get_global_object_proto(): jsvalue
+            local tmp1: jsvalue = call function gc_alloc_object(local tmp0): jsvalue
+
+            global x = store local tmp1
+
+            call function gc_add_key_value_to_obj(global x, "a", 10.0): void
+
+            call function myFunction(global x): void
+            return void
+        "#,
+    );
+}

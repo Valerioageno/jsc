@@ -38,6 +38,12 @@ impl<'ir> IrCodegen<'ir> {
         Ok(())
     }
 
+    pub fn dump(&self) {
+        for module in &self.modules {
+            module.dump();
+        }
+    }
+
     /// Run the LLVM optimization passes.
     pub fn run_optimization_passes(&self, target: &TargetMachine, opt_level: String) {
         for llvm_module in &self.modules {
@@ -46,18 +52,9 @@ impl<'ir> IrCodegen<'ir> {
                 llvm_module.set_data_layout(target.data_layout());
                 let opts = LLVMCreatePassBuilderOptions();
 
-                // TODO: Apparently without setting `debugify` pass as the first in the pipeline, the passes
-                // after `place-safepoints` will fail to load returning a PassManager error.
-                // Running `debugify` at every optimization level is a workaround until the issue is resolved.
                 let pipeline = match opt_level.as_str() {
-                    "O2" => {
-                        "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O2>,verify"
-                    }
-                    "O3" => {
-                        "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O3>,verify"
-                    }
-                    // Default optimization level
-                    //_ => "debugify,place-safepoints,rewrite-statepoints-for-gc,default<O1>,verify",
+                    "O2" => "default<O2>,verify",
+                    "O3" => "default<O3>,verify",
                     _ => "default<O1>,verify",
                 };
 
