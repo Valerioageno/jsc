@@ -203,3 +203,41 @@ fn it_mixes_global_and_local_variables() {
         "#,
     );
 }
+
+#[test]
+fn it_unwraps_complex_expressions() {
+    utils::assert_js_ir(
+        r#"
+        declare function log(arg: number): void;
+
+        function runCondition(a: number, b: number): void {
+            let test =  a !== 0 || 1 / a === 1 / b && a !== b;
+
+            log(test)
+        }
+
+        runCondition(2, 4)
+        "#,
+        r#"
+        module program
+        declare function log(arg: jsvalue): void
+        define function runCondition(a: jsvalue, b: jsvalue): void
+          block entry:
+            local tmp0: jsvalue = local a !== 0.0
+            local tmp1: jsvalue = 1.0 / local a
+            local tmp2: jsvalue = 1.0 / local b
+            local tmp3: jsvalue = local tmp1 === local tmp2
+            local tmp4: jsvalue = local a !== local b
+            local tmp5: jsvalue = local tmp3 && local tmp4
+            local tmp6: jsvalue = local tmp0 || local tmp5
+
+            call function log(local tmp6): void
+            return void
+
+        define function main(): void
+          block entry:
+            call function runCondition(2.0, 4.0): void
+            return void
+        "#,
+    );
+}
