@@ -63,3 +63,42 @@ fn it_references_a_global_variable() {
         "#,
     );
 }
+
+#[test]
+fn it_returns_custom_value() {
+    utils::assert_js_ir(
+        r#"
+        declare function printNumber(value: number): void;
+
+        const x: number = 10
+
+        function functionWithReturn(): number {
+            return x
+        }
+
+        const retValue: number = functionWithReturn()
+
+        printNumber(retValue)
+        "#,
+        r#"
+        module program
+
+        global x: jsvalue = 10.0
+        global retValue: jsvalue = null
+
+        declare function printNumber(value: jsvalue): void
+
+        define function functionWithReturn(): jsvalue
+          block entry:
+            return global x
+
+        define function main(): void
+          block entry:
+            local tmp0: jsvalue = call function functionWithReturn(): jsvalue
+            global retValue = store local tmp0
+
+            call function printNumber(global retValue): void
+            return void
+        "#,
+    );
+}

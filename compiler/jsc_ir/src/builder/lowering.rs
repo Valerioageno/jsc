@@ -1,7 +1,7 @@
 use jsc_abi::JSValue;
 use jsc_ast::swc::ast::{
     AssignExpr, AssignOp, BinExpr, BlockStmt, CallExpr, Decl, Expr, ExprStmt, FunctionBody, Ident,
-    IfStmt, Lit, ObjectLit, PropName, PropOrSpread, Stmt, VarDecl,
+    IfStmt, Lit, ObjectLit, PropName, PropOrSpread, ReturnStmt, Stmt, VarDecl,
 };
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::ScopeKind;
@@ -45,10 +45,7 @@ impl IrBuilder<'_> {
         let id = sym.id();
         let scope_kind = self.symbol_table.scope(sym.scope()).kind();
 
-        dbg!(scope_kind);
-
         if scope_kind == ScopeKind::GlobalScope || scope_kind == ScopeKind::Module {
-            dbg!(&self.globals.len());
             self.globals.get(&id).copied().map(Operand::Global)
         } else {
             ctx.local(id).map(Operand::Local)
@@ -93,7 +90,29 @@ impl IrBuilder<'_> {
             Stmt::Expr(expr_stmt) => self.lower_expr_stmt(ctx, expr_stmt),
             Stmt::If(if_stmt) => self.lower_if_stmt(ctx, if_stmt),
             Stmt::Block(block_stmt) => self.lower_block_stmt(ctx, block_stmt),
+            Stmt::Return(ret_stmt) => self.lower_return_stmt(ctx, ret_stmt),
             _ => {}
+        }
+    }
+
+    fn lower_return_stmt(&mut self, ctx: &mut FnCtx, stmt: &ReturnStmt) {
+        if let Some(ret_expr) = &stmt.arg {
+            match self.lower_expr(ctx, ret_expr) {
+                LoweredExpr::Const(value) => {
+                    self.terminate(
+                        ctx,
+                        Terminator::Return {
+                            op: Operand::Value(value),
+                        },
+                    );
+                }
+                LoweredExpr::Value(op, _) => {
+                    self.terminate(ctx, Terminator::Return { op });
+                }
+                // If the return statement is not valid, it gets automatically assigned given the
+                // return type of the function
+                LoweredExpr::Unsupported | LoweredExpr::Void => {}
+            }
         }
     }
 
@@ -250,6 +269,22 @@ impl IrBuilder<'_> {
             Expr::Paren(p) => self.lower_expr(ctx, &p.expr),
             Expr::Object(obj) => self.lower_object(ctx, obj),
             Expr::Assign(assign_expr) => self.lower_assign(ctx, assign_expr),
+            Expr::Call(call_expr) => {
+                let Some(Instruction::Call { callee, args, .. }) = self.lower_call(ctx, call_expr)
+                else {
+                    return LoweredExpr::Unsupported;
+                };
+                let destination = self.create_tmp_local(ctx, Ty::JsValue);
+                self.append_instruction(
+                    ctx,
+                    Instruction::Call {
+                        callee,
+                        args,
+                        destination: Some(destination),
+                    },
+                );
+                LoweredExpr::Value(Operand::Local(destination), Ty::JsValue)
+            }
             Expr::Ident(ident) => self
                 .resolve_ident(ctx, ident)
                 .map_or(LoweredExpr::Unsupported, |op| {

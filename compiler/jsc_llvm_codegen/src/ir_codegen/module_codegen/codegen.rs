@@ -171,14 +171,10 @@ impl<'llvm> ModuleCodegen<'llvm> {
 
     fn build_terminator(&self, term: &Terminator, ctx: &FnCtx<'llvm>) -> CompilationResult {
         match term {
-            Terminator::Return { op } => match op {
-                Operand::Void => self.builder.ret(self.module.type_void().const_void()),
-                _ => self.builder.ret(
-                    self.module
-                        .type_f64()
-                        .const_f64(JSValue::UNDEFINED.as_f64()),
-                ),
-            },
+            Terminator::Return { op } => {
+                let value = self.build_operand(ctx, op)?;
+                self.builder.ret(value);
+            }
             Terminator::Jump { block } => {
                 self.builder.br(self.llvm_block(ctx, *block)?);
             }

@@ -72,24 +72,30 @@ impl Visit for IrBuilder<'_> {
                 self.lower_fn_body(&mut ctx, body);
             }
 
-            let ret_type = Ty::from(&node.function.return_type);
+            if self
+                .ir
+                .current_module_mut()
+                .block(block)
+                .terminator()
+                .is_none()
+            {
+                let ret_type = Ty::from(&node.function.return_type);
 
-            // TODO: Add support for return statement declared in the mutator
-            match ret_type {
-                Ty::Void => self.terminate(&ctx, Terminator::void()),
-                _ => self.terminate(
-                    &ctx,
-                    Terminator::Return {
-                        op: Operand::Value(JSValue::UNDEFINED),
-                    },
-                ),
+                match ret_type {
+                    Ty::Void => self.terminate(&ctx, Terminator::void()),
+                    _ => self.terminate(
+                        &ctx,
+                        Terminator::Return {
+                            op: Operand::Value(JSValue::UNDEFINED),
+                        },
+                    ),
+                }
             }
         }
     }
 
     fn visit_var_decl(&mut self, node: &jsc_ast::swc::ast::VarDecl) {
         for declaration in &node.decls {
-            dbg!(declaration);
             let Some(ident) = declaration.name.as_ident() else {
                 continue;
             };

@@ -39,8 +39,14 @@ impl<'a> IrBuilder<'a> {
 
     /// Multi-pass build phase.
     ///
-    /// Pass 1: define functions and global variables
-    /// Pass 2: fill functions with instructions and blocks
+    /// Pass 1:
+    ///    - declare functions
+    ///    - setup main function
+    ///    - constant global variables     
+    ///
+    /// Pass 2:
+    ///    - init non-constant global variables
+    ///    - fill functions with instructions and blocks
     pub fn build(&mut self) -> Ir {
         // Declarations are lowered before the top level statements, so `main`
         // is created after every function and global it can reference
