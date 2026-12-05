@@ -5,7 +5,7 @@ use crate::ir_codegen::module_codegen::ModuleCodegen;
 use crate::type_::Type;
 use crate::value::Value;
 use jsc_abi::JSValue;
-use jsc_ir::{FuncId, GlobalId, LocalId, OpType, Operand, Ty};
+use jsc_ir::{FuncId, GlobalId, LocalId, OpType, Operand, Ty, UnaryOpType};
 use std::ffi::CString;
 
 use super::fn_ctx::{FnCtx, LocalValue};
@@ -127,6 +127,34 @@ impl<'llvm> ModuleCodegen<'llvm> {
         }
 
         Ok(())
+    }
+
+    pub(crate) fn build_unary_op_instruction(
+        &self,
+        ctx: &mut FnCtx<'llvm>,
+        operand: &Operand,
+        op_type: &UnaryOpType,
+        destination: &LocalId,
+    ) -> CompilationResult {
+        let operand = self.build_operand(ctx, operand)?;
+
+        let result = match op_type {
+            UnaryOpType::LogicalNot => self.build_logical_not(operand),
+        };
+
+        ctx.push_local(*destination, LocalValue::Ssa(result));
+        Ok(())
+    }
+
+    fn build_logical_not(&self, operand: Value<'llvm>) -> Value<'llvm> {
+        let f64_ty = self.llvm_module().type_f64();
+        let operand_is_truthy = self.condition_to(operand);
+
+        self.builder().select(
+            operand_is_truthy,
+            f64_ty.const_f64(JSValue::FALSE.as_f64()),
+            f64_ty.const_f64(JSValue::TRUE.as_f64()),
+        )
     }
 
     pub(crate) fn build_binary_op_instruction(

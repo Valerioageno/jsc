@@ -1,12 +1,14 @@
 use jsc_abi::JSValue;
 use jsc_ast::swc::ast::{
     AssignExpr, AssignOp, BinExpr, BlockStmt, CallExpr, Decl, Expr, ExprStmt, FunctionBody, Ident,
-    IfStmt, Lit, ObjectLit, PropName, PropOrSpread, ReturnStmt, Stmt, VarDecl,
+    IfStmt, Lit, ObjectLit, PropName, PropOrSpread, ReturnStmt, Stmt, UnaryExpr, UnaryOp, VarDecl,
 };
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::ScopeKind;
 
-use crate::{BlockId, Instruction, IrBuilder, OpType, Operand, PreludeFn, Terminator, Ty};
+use crate::{
+    BlockId, Instruction, IrBuilder, OpType, Operand, PreludeFn, Terminator, Ty, UnaryOpType,
+};
 
 use super::fn_ctx::FnCtx;
 
@@ -269,6 +271,7 @@ impl IrBuilder<'_> {
             Expr::Paren(p) => self.lower_expr(ctx, &p.expr),
             Expr::Object(obj) => self.lower_object(ctx, obj),
             Expr::Assign(assign_expr) => self.lower_assign(ctx, assign_expr),
+            Expr::Unary(unary_expr) => self.lower_unary_expr(ctx, unary_expr),
             Expr::Call(call_expr) => {
                 let Some(Instruction::Call { callee, args, .. }) = self.lower_call(ctx, call_expr)
                 else {
@@ -317,6 +320,38 @@ impl IrBuilder<'_> {
             vec![object, Operand::Str(key), value],
         );
         LoweredExpr::Void
+    }
+    pub(crate) fn lower_unary_expr(
+        &mut self,
+        ctx: &mut FnCtx,
+        unary_expr: &UnaryExpr,
+    ) -> LoweredExpr {
+        if unary_expr.op != UnaryOp::Bang {
+            return LoweredExpr::Unsupported;
+        }
+
+        let operand = match self.lower_expr(ctx, &unary_expr.arg) {
+            LoweredExpr::Const(value) => {
+                return LoweredExpr::Const(JSValue::from(!value.to_boolean()));
+            }
+            lowered => match lowered.into_operand() {
+                Some(operand) => operand,
+                None => return LoweredExpr::Unsupported,
+            },
+        };
+
+        let destination = self.create_tmp_local(ctx, Ty::JsValue);
+
+        self.append_instruction(
+            ctx,
+            Instruction::UnaryOp {
+                operand,
+                op_type: UnaryOpType::LogicalNot,
+                destination,
+            },
+        );
+
+        LoweredExpr::Value(Operand::Local(destination), Ty::JsValue)
     }
 
     pub(crate) fn lower_object(&mut self, ctx: &mut FnCtx, obj: &ObjectLit) -> LoweredExpr {

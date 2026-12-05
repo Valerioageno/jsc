@@ -223,6 +223,11 @@ impl<'llvm> ModuleCodegen<'llvm> {
                 op_type,
                 destination,
             } => self.build_binary_op_instruction(ctx, lhs, rhs, op_type, destination)?,
+            Instruction::UnaryOp {
+                operand,
+                op_type,
+                destination,
+            } => self.build_unary_op_instruction(ctx, operand, op_type, destination)?,
         }
         Ok(())
     }

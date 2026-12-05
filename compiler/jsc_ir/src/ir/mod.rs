@@ -17,7 +17,7 @@ pub use display::ModuleDisplay;
 pub use function::Function;
 pub use global::{Global, GlobalInit};
 pub use ids::{BlockId, FuncId, GlobalId, LocalId};
-pub use instruction::{Instruction, OpType};
+pub use instruction::{Instruction, OpType, UnaryOpType};
 pub use local::Local;
 pub use module::Module;
 pub use operand::Operand;

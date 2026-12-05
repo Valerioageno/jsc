@@ -28,6 +28,19 @@ impl Display for OpType {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub enum UnaryOpType {
+    LogicalNot,
+}
+
+impl Display for UnaryOpType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::LogicalNot => write!(f, "!"),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum Instruction {
     /// Call a function
     Call {
@@ -48,6 +61,11 @@ pub enum Instruction {
         lhs: Operand,
         rhs: Operand,
         op_type: OpType,
+        destination: LocalId,
+    },
+    UnaryOp {
+        operand: Operand,
+        op_type: UnaryOpType,
         destination: LocalId,
     },
 }
@@ -148,6 +166,21 @@ impl fmt::Display for ModuleDisplay<'_, Instruction> {
                     destination.name(),
                     target_ty,
                     value.display(self.module()),
+                )
+            }
+            Instruction::UnaryOp {
+                operand,
+                op_type,
+                destination,
+            } => {
+                let destination = &self.module().locals()[*destination];
+                writeln!(
+                    f,
+                    "local {}: {} = {}{}",
+                    destination.name(),
+                    destination.ty(),
+                    op_type,
+                    operand.display(self.module())
                 )
             }
         }

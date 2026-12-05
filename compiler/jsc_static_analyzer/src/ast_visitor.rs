@@ -85,6 +85,7 @@ impl<'a> Visit for StaticAnalyzer<'a> {
         match node {
             jsc_ast::swc::ast::Expr::Ident(ident) => self.visit_ident(ident),
             jsc_ast::swc::ast::Expr::Assign(_) => {}
+            jsc_ast::swc::ast::Expr::Unary(unary_expr) => self.visit_expr(&unary_expr.arg),
             jsc_ast::swc::ast::Expr::Call(call_expr) => self.visit_call_expr(call_expr),
             jsc_ast::swc::ast::Expr::Member(member_expr) => self.visit_member_expr(member_expr),
             jsc_ast::swc::ast::Expr::Object(object_lit) => self.visit_object_lit(object_lit),
