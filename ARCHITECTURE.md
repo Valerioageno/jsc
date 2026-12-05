@@ -1,21 +1,21 @@
 # JSC - Architecture
 
-- [[#Overview|Overview]]
-	- [[#Overview#ECMAScript Compatibility|ECMAScript Compatibility]]
-- [[#Compiler|Compiler]]
-	- [[#Compiler#Parsing and ModuleGraph|Parsing and ModuleGraph]]
-		- [[#Parsing and ModuleGraph#Standard Library and Prelude|Standard Library and Prelude]]
-	- [[#Compiler#Static Analysis|Static Analysis]]
-		- [[#Static Analysis#SymbolTable|SymbolTable]]
-	- [[#Compiler#IR Generation|IR Generation]]
-		- [[#IR Generation#Example|Example]]
-	- [[#Compiler#LLVM Codegen|LLVM Codegen]]
-	- [[#Compiler#Linker|Linker]]
-- [[#Runtime|Runtime]]
-	- [[#Runtime#ABI|ABI]]
-	- [[#Runtime#OS Bindings|OS Bindings]]
-	- [[#Runtime#Memory Allocator|Memory Allocator]]
-	- [[#Runtime#Garbage Collector|Garbage Collector]]
+- [Overview](#overview)
+	- [ECMAScript Compatibility](#ecmascript-compatibility)
+- [Compiler](#compiler)
+	- [Parsing and ModuleGraph](#parsing-and-modulegraph)
+		- [Standard Library and Prelude](#standard-library-and-prelude)
+	- [Static Analysis](#static-analysis)
+		- [SymbolTable](#symboltable)
+	- [IR Generation](#ir-generation)
+		- [Example](#example)
+	- [LLVM Codegen](#llvm-codegen)
+	- [Linker](#linker)
+- [Runtime](#runtime)
+	- [ABI](#abi)
+	- [OS Bindings](#os-bindings)
+	- [Memory Allocator](#memory-allocator)
+	- [Garbage Collector](#garbage-collector)
 
 ## Overview
 

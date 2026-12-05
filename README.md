@@ -2,11 +2,11 @@
 
 ![CI workflow](https://github.com/Valerioageno/jsc/actions/workflows/CI.yml/badge.svg)
 
-- [[#Overview|Overview]]
-- [[#A Low Level JS Compiler is an Enabler|A Low Level JS Compiler is an Enabler]]
-- [[#Architecture|Architecture]]
-- [[#Dev Environment|Dev Environment]]
-- [[#Similar Projects|Similar Projects]]
+- [Overview](#overview)
+- [A Low Level JS Compiler is an Enabler](#a-low-level-js-compiler-is-an-enabler)
+- [Architecture](#architecture)
+- [Dev Environment](#dev-environment)
+- [Similar Projects](#similar-projects)
 
 ## Overview
 
@@ -19,7 +19,7 @@ So far, only a tiny part of JavaScript is implemented and no optimizations are a
 official ECMAScript [test262](https://github.com/tc39/test262) suite is implemented to keep track of the progress.
 
 At the current state, only a limited subset of the ECMAScript specification is implemented and the compiler 
-is only testable in the docker environment available in the [Dev environment](#Dev-environment) at the command: `jsc`.
+is only testable in the docker environment available in the [Dev environment](#dev-environment) at the command: `jsc`.
 
 The current focus is to build the right architecture/system on top of which building the compiler.
 
@@ -37,7 +37,7 @@ Following some examples:
 
 ## Architecture
 
-Checkout the [[ARCHITECTURE|ARCHITECTURE.md]] file for more.
+Checkout the [ARCHITECTURE.md](ARCHITECTURE.md) file for more.
 
 ## Dev Environment
 
