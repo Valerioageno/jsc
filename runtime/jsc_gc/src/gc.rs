@@ -28,8 +28,9 @@ pub extern "C" fn gc_init() {
         ));
         addr_of_mut!(GLOBAL_OBJECT_PROTO)
             .write(MaybeUninit::new(gc_alloc_object(f64::from_bits(TAG_NULL))));
-        addr_of_mut!(GLOBAL_FUNCTION_PROTO)
-            .write(MaybeUninit::new(gc_alloc_object(gc_global_object_proto())));
+        addr_of_mut!(GLOBAL_FUNCTION_PROTO).write(MaybeUninit::new(gc_alloc_object(
+            gc_get_global_object_proto(),
+        )));
     }
 }
 
@@ -40,14 +41,14 @@ pub fn get_allocator() -> *mut FreeList {
 /// Boxed `f64` JSValue for the shared root object -- the default `proto`
 /// used by every object literal until an explicit proto is supported.
 #[unsafe(no_mangle)]
-pub extern "C" fn gc_global_object_proto() -> f64 {
+pub extern "C" fn gc_get_global_object_proto() -> f64 {
     unsafe { (*addr_of_mut!(GLOBAL_OBJECT_PROTO)).assume_init() }
 }
 
 /// Boxed `f64` JSValue for the shared proto used by every callable object,
 /// analogous to `Function.prototype`.
 #[unsafe(no_mangle)]
-pub extern "C" fn gc_global_function_proto() -> f64 {
+pub extern "C" fn gc_get_global_function_proto() -> f64 {
     unsafe { (*addr_of_mut!(GLOBAL_FUNCTION_PROTO)).assume_init() }
 }
 
@@ -59,7 +60,7 @@ pub extern "C" fn gc_alloc(boxed_value: f64) -> f64 {
         return boxed_value;
     }
 
-    gc_alloc_object(gc_global_object_proto())
+    gc_alloc_object(gc_get_global_object_proto())
 }
 
 #[unsafe(no_mangle)]
@@ -69,7 +70,7 @@ pub extern "C" fn gc_alloc_object(proto: f64) -> f64 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn gc_alloc_function(fn_ptr: *mut ffi::c_void) -> f64 {
-    alloc_object(gc_global_function_proto(), fn_ptr)
+    alloc_object(gc_get_global_function_proto(), fn_ptr)
 }
 
 fn alloc_object(proto: f64, fn_ptr: *mut ffi::c_void) -> f64 {
@@ -156,7 +157,7 @@ pub extern "C" fn gc_object_get_proto(obj_boxed: f64) -> f64 {
 /// # Safety
 /// Might deference a pointer
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gc_object_set(
+pub unsafe extern "C" fn gc_add_key_value_to_obj(
     obj_boxed: f64,
     key: *const core::ffi::c_char,
     value_boxed: f64,

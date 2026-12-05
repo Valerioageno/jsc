@@ -5,6 +5,7 @@ use jsc_ast::swc::common::Span;
 use crate::scope::ScopeId;
 
 const FLAG_IS_REFERENCED: u8 = 0b0000_0001;
+const FLAG_USES_THIS: u8 = 0b0000_0010;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SymbolKind {
@@ -76,6 +77,15 @@ impl Symbol {
 
     pub fn mark_referenced(&mut self) {
         self.flags |= FLAG_IS_REFERENCED
+    }
+
+    /// Whether the function body reads `this`
+    pub fn uses_this(&self) -> bool {
+        (self.flags & FLAG_USES_THIS) != 0
+    }
+
+    pub fn mark_uses_this(&mut self) {
+        self.flags |= FLAG_USES_THIS
     }
 
     pub fn span(&self) -> Span {

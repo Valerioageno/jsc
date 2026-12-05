@@ -43,6 +43,19 @@ impl SymbolTable {
         self.symbols[symbol.0].set_child_scope(scope);
     }
 
+    pub fn symbol(&self, id: SymbolId) -> &Symbol {
+        &self.symbols[id.0]
+    }
+
+    pub fn member_symbol(&self, owner: SymbolId, property: &str) -> Option<SymbolId> {
+        let scope = self.symbols[owner.0].child_scope()?;
+        self.scopes[scope.0].value_bindings.get(property).copied()
+    }
+
+    pub fn mark_uses_this(&mut self, id: SymbolId) {
+        self.symbols[id.0].mark_uses_this();
+    }
+
     pub fn enter_scope(&mut self, kind: ScopeKind) -> ScopeId {
         let scope_id = ScopeId(self.scopes.len());
 
@@ -102,6 +115,31 @@ impl SymbolTable {
 
     pub fn declare_property(&mut self, name: &str, span: Span) -> SymbolId {
         self.declare(name.to_string(), SymbolKind::ObjIdent, span, None)
+    }
+
+    /// Declare `property` in the scope of the object bound to `object`, reusing the
+    /// existing symbol when the property is already known
+    pub fn declare_member(
+        &mut self,
+        object: &str,
+        property: &str,
+        span: Span,
+    ) -> Result<SymbolId, SymbolLookupError> {
+        let object_symbol = self.find_symbol_from_current_scope(object)?;
+        let object_scope = self.symbols[object_symbol.0]
+            .child_scope()
+            .ok_or(SymbolLookupError::CantFindSymbolInThisScope)?;
+
+        if let Some(existing) = self.scopes[object_scope.0].value_bindings.get(property) {
+            return Ok(*existing);
+        }
+
+        let enclosing_scope = self.current_scope;
+        self.current_scope = object_scope;
+        let property_symbol = self.declare_property(property, span);
+        self.current_scope = enclosing_scope;
+
+        Ok(property_symbol)
     }
 
     pub(crate) fn declare(

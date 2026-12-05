@@ -107,3 +107,35 @@ fn it_assigns_a_field_after_init() {
         "#,
     );
 }
+
+#[test]
+fn it_assigns_a_function_to_a_field() {
+    utils::assert_js_ir(
+        r#"
+        const x = { };
+
+        x.myFn = function () {}
+
+        x.myFn()
+        "#,
+        r#"
+        module program
+
+        global x: jsvalue = null
+
+        define function main(): void
+          block entry:
+            local tmp0: jsvalue = call function gc_get_global_object_proto(): jsvalue
+            local tmp1: jsvalue = call function gc_alloc_object(local tmp0): jsvalue
+
+            global x = store local tmp1
+
+            call function x_myFn(): jsvalue
+            return void
+
+        define function x_myFn(): jsvalue
+          block entry:
+            return undefined
+        "#,
+    );
+}

@@ -93,3 +93,38 @@ fn it_marks_the_object_and_the_field_accessed_through_a_member_expression_as_ref
     assert!(a.is_referenced());
     assert!(!b.is_referenced());
 }
+
+#[test]
+fn it_declares_a_function_assigned_to_an_object_field() {
+    let artifacts = utils::analyze("const x = {}; x.myFn = function () {}; x.myFn();")
+        .expect("Failed to analyze");
+
+    let my_fn = artifacts
+        .symbol_table
+        .symbols_where(|s| s.name() == "myFn")
+        .next()
+        .expect("symbol `myFn` should be declared");
+
+    assert_eq!(my_fn.kind(), SymbolKind::ObjIdent);
+    assert!(my_fn.is_referenced());
+}
+
+#[test]
+fn it_flags_a_function_assigned_to_a_field_that_uses_this() {
+    let artifacts = utils::analyze(
+        "const x = {}; x.usesThis = function () { return this; }; x.noThis = function () {};",
+    )
+    .expect("Failed to analyze");
+
+    let uses_this = |name: &str| {
+        artifacts
+            .symbol_table
+            .symbols_where(|s| s.name() == name)
+            .next()
+            .expect("symbol should be declared")
+            .uses_this()
+    };
+
+    assert!(uses_this("usesThis"));
+    assert!(!uses_this("noThis"));
+}

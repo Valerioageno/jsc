@@ -2,7 +2,7 @@ use jsc_ast::Program;
 use jsc_ast::swc::common::Span;
 use jsc_ast::swc::common::{SourceMap, errors::Handler, sync::Lrc};
 use jsc_ast::swc::visit::Visit;
-use jsc_symbol_table::{ScopeKind, SymbolKind, SymbolTable};
+use jsc_symbol_table::{ScopeKind, SymbolId, SymbolKind, SymbolTable};
 
 /// The StaticAnalyzer responsibilities are to validate the correctness of a JS source and to
 /// build the SymbolTable
@@ -11,6 +11,8 @@ pub struct StaticAnalyzer<'a> {
     pub(crate) source_map: Lrc<SourceMap>,
     handler: &'a Handler,
     pub(crate) symbol_table: SymbolTable,
+    /// The symbol owning each function being analyzed, innermost last
+    pub(crate) function_owners: Vec<Option<SymbolId>>,
     has_error: bool,
 }
 
@@ -30,6 +32,7 @@ impl<'a> StaticAnalyzer<'a> {
             source_map,
             handler,
             symbol_table: SymbolTable::new(),
+            function_owners: Vec::new(),
             has_error: false,
         }
     }

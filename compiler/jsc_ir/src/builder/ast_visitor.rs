@@ -1,9 +1,8 @@
 use jsc_abi::JSValue;
 use jsc_ast::swc::visit::Visit;
 
-use crate::{IrBuilder, Operand, Terminator, Ty};
+use crate::IrBuilder;
 
-use super::fn_ctx::FnCtx;
 use super::utils::const_eval;
 
 impl Visit for IrBuilder<'_> {
@@ -40,57 +39,7 @@ impl Visit for IrBuilder<'_> {
             let function = self.create_function((sym.name(), node).into());
             self.functions.insert(sym.id(), function);
 
-            let block = self.create_block(function, "entry");
-
-            let mut ctx = FnCtx::new(function, block);
-
-            // Params are `local` in the IR
-            for param in &node.function.params {
-                let Some(ident) = param.pat.as_ident() else {
-                    continue;
-                };
-                let name = ident.id.sym.to_string();
-                let ty = Ty::from(&ident.type_ann);
-
-                let local = self.create_local(&ctx, name, ty);
-
-                self.ir
-                    .current_module_mut()
-                    .function_mut(function)
-                    .add_parameter(local);
-
-                if let Some(sym) = self.symbol_table.symbol_for_ident(&ident.id) {
-                    ctx.register_local(sym.id(), local);
-                }
-            }
-
-            if node.declare {
-                return;
-            };
-
-            if let Some(body) = &node.function.body {
-                self.lower_fn_body(&mut ctx, body);
-            }
-
-            if self
-                .ir
-                .current_module_mut()
-                .block(block)
-                .terminator()
-                .is_none()
-            {
-                let ret_type = Ty::from(&node.function.return_type);
-
-                match ret_type {
-                    Ty::Void => self.terminate(&ctx, Terminator::void()),
-                    _ => self.terminate(
-                        &ctx,
-                        Terminator::Return {
-                            op: Operand::Value(JSValue::UNDEFINED),
-                        },
-                    ),
-                }
-            }
+            self.lower_function(function, &node.function, node.declare);
         }
     }
 

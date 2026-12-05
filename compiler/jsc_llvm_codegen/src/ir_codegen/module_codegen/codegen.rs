@@ -66,6 +66,12 @@ impl<'llvm> ModuleCodegen<'llvm> {
             self.build_global(global)?;
         }
 
+        // Every function is declared before any body is built, so an instruction can
+        // reference a function defined later in the module
+        for (_, function) in self.ir_module.functions().iter() {
+            self.declare_function(function)?;
+        }
+
         for (_, function) in self.ir_module.functions().iter() {
             self.build_function(function)?
         }
@@ -106,7 +112,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
         Ok(())
     }
 
-    fn build_function(&self, function: &Function) -> CompilationResult {
+    fn declare_function(&self, function: &Function) -> CompilationResult {
         let fn_name = CString::new(function.name())?;
 
         let ret_type = self.convert_type_into_llvm_type(&function.return_type());
@@ -122,7 +128,20 @@ impl<'llvm> ModuleCodegen<'llvm> {
 
         let fn_type = self.module.v2_create_fn_types(ret_type, param_types);
 
-        let llvm_function = self.module.add_fn_declaration(fn_type, fn_name.as_c_str());
+        self.module.add_fn_declaration(fn_type, fn_name.as_c_str());
+
+        Ok(())
+    }
+
+    fn build_function(&self, function: &Function) -> CompilationResult {
+        let fn_name = CString::new(function.name())?;
+
+        let llvm_function = self
+            .module
+            .get_named_function(fn_name.as_c_str())
+            .ok_or_else(|| {
+                ModuleCodegenCompileErr::LLVMFunctionNotFound(fn_name.to_string_lossy().to_string())
+            })?;
 
         if !function.declare() {
             let mut ctx = FnCtx::new();

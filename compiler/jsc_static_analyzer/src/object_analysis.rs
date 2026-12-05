@@ -11,6 +11,36 @@ const OBJECT_LITERAL_PRELUDE_FNS: [&str; 3] = [
 ];
 
 impl StaticAnalyzer<'_> {
+    pub(crate) fn analyze_assigned_member(
+        &mut self,
+        node: &jsc_ast::swc::ast::MemberExpr,
+    ) -> Option<SymbolId> {
+        let (Some(object), Some(property)) = (node.obj.as_ident(), node.prop.as_ident()) else {
+            return None;
+        };
+
+        if self
+            .symbol_table
+            .add_reference(object.sym.to_string())
+            .is_err()
+        {
+            self.error(object.span, &format!("Symbol \"{}\" not found", object.sym));
+            return None;
+        }
+
+        let member = self
+            .symbol_table
+            .declare_member(&object.sym, &property.sym, property.span);
+
+        if member.is_err() {
+            self.error(
+                node.span,
+                &format!("Cannot assign property \"{}\"", property.sym),
+            );
+        }
+
+        member.ok()
+    }
     pub(crate) fn visit_object_lit_with_owner(
         &mut self,
         node: &jsc_ast::swc::ast::ObjectLit,

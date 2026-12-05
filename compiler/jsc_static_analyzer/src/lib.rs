@@ -1,4 +1,5 @@
 mod ast_visitor;
+mod function_analysis;
 mod object_analysis;
 mod static_analyzer;
 

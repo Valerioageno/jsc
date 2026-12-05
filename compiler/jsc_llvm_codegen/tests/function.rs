@@ -71,3 +71,36 @@ fn it_returns_custom_value() {
         "#,
     );
 }
+
+#[test]
+fn it_generates_a_function_bound_to_an_object_field() {
+    utils::assert_js_llvm_ir(
+        r#"
+        const x = {}
+
+        x.myFn = function () {}
+
+        x.myFn()
+        "#,
+        r#"
+        @x = global double 0.000000e+00
+
+        define void @main() {
+        entry:
+          %0 = call double @gc_get_global_object_proto()
+          %1 = call double @gc_alloc_object(double %0)
+
+          store double %1, ptr @x, align 8
+
+          %2 = call double @x_myFn()
+
+          ret void
+        }
+
+        define double @x_myFn() {
+        entry:
+          ret double 0x7FF8000000000000
+        }
+        "#,
+    );
+}

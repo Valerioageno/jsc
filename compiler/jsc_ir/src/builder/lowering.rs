@@ -1,12 +1,15 @@
 use jsc_abi::JSValue;
 use jsc_ast::swc::ast::{
-    AssignExpr, AssignOp, BinExpr, BlockStmt, CallExpr, Decl, Expr, ExprStmt, FunctionBody, Ident,
-    IfStmt, Lit, ObjectLit, PropName, PropOrSpread, ReturnStmt, Stmt, VarDecl,
+    AssignExpr, AssignOp, BinExpr, BlockStmt, CallExpr, Decl, Expr, ExprStmt, FnExpr,
+    Function as JsFunction, FunctionBody, Ident, IfStmt, Lit, MemberExpr, ObjectLit, PropName,
+    PropOrSpread, ReturnStmt, Stmt, VarDecl,
 };
 use jsc_ast::swc::visit::Visit;
-use jsc_symbol_table::ScopeKind;
+use jsc_symbol_table::{ScopeKind, SymbolId};
 
-use crate::{BlockId, Instruction, IrBuilder, OpType, Operand, PreludeFn, Terminator, Ty};
+use crate::{
+    BlockId, FuncId, Function, Instruction, IrBuilder, OpType, Operand, PreludeFn, Terminator, Ty,
+};
 
 use super::fn_ctx::FnCtx;
 
@@ -51,18 +54,32 @@ impl IrBuilder<'_> {
             ctx.local(id).map(Operand::Local)
         }
     }
-    pub(crate) fn lower_call(&mut self, ctx: &mut FnCtx, call: &CallExpr) -> Option<Instruction> {
+
+    /// The function a call resolves to at compile time. Calls to functions only known
+    /// at runtime (ie. stored in an object field) have no static callee.
+    pub(crate) fn resolve_static_callee(&self, call: &CallExpr) -> Option<FuncId> {
         let callee_symbol_id = match call.callee.as_expr()?.as_ref() {
             Expr::Ident(ident) => self.symbol_table.symbol_for_ident(ident)?.id(),
-            Expr::Member(member) => {
-                let mut path = Vec::new();
-                jsc_ast::utils::collect_member_path(member, &mut path); // same helper the analyzer uses
-                self.symbol_table.resolve_path(&path)?
-            }
+            Expr::Member(member) => self.resolve_member_symbol(member)?,
             _ => return None,
         };
 
-        let callee = *self.functions.get(&callee_symbol_id)?;
+        self.functions.get(&callee_symbol_id).copied()
+    }
+
+    fn resolve_member_symbol(&self, member: &MemberExpr) -> Option<SymbolId> {
+        let owner = match member.obj.as_ref() {
+            Expr::Ident(ident) => self.symbol_table.symbol_for_ident(ident)?.id(),
+            Expr::Member(inner) => self.resolve_member_symbol(inner)?,
+            _ => return None,
+        };
+        let property = member.prop.as_ident()?;
+
+        self.symbol_table.member_symbol(owner, &property.sym)
+    }
+
+    pub(crate) fn lower_call(&mut self, ctx: &mut FnCtx, call: &CallExpr) -> Option<Instruction> {
+        let callee = self.resolve_static_callee(call)?;
 
         let args = call
             .args
@@ -75,6 +92,83 @@ impl IrBuilder<'_> {
             args,
             destination: None,
         })
+    }
+
+    pub(crate) fn lower_function(&mut self, function: FuncId, node: &JsFunction, declare: bool) {
+        let block = self.create_block(function, "entry");
+
+        let mut ctx = FnCtx::new(function, block);
+
+        for param in &node.params {
+            let Some(ident) = param.pat.as_ident() else {
+                continue;
+            };
+            let name = ident.id.sym.to_string();
+            let ty = Ty::from(&ident.type_ann);
+
+            let local = self.create_local(&ctx, name, ty);
+
+            self.ir
+                .current_module_mut()
+                .function_mut(function)
+                .add_parameter(local);
+
+            if let Some(sym) = self.symbol_table.symbol_for_ident(&ident.id) {
+                ctx.register_local(sym.id(), local);
+            }
+        }
+
+        if declare {
+            return;
+        }
+
+        if let Some(body) = &node.body {
+            self.lower_fn_body(&mut ctx, body);
+        }
+
+        if self
+            .ir
+            .current_module_mut()
+            .block(block)
+            .terminator()
+            .is_none()
+        {
+            match Ty::from(&node.return_type) {
+                Ty::Void => self.terminate(&ctx, Terminator::void()),
+                _ => self.terminate(
+                    &ctx,
+                    Terminator::Return {
+                        op: Operand::Value(JSValue::UNDEFINED),
+                    },
+                ),
+            }
+        }
+    }
+
+    fn lower_member_fn(
+        &mut self,
+        member: &MemberExpr,
+        object: &Ident,
+        key: &str,
+        fn_expr: &FnExpr,
+    ) -> LoweredExpr {
+        let member_symbol = self
+            .resolve_member_symbol(member)
+            .expect("assigned member is declared by the analyzer");
+
+        if self.symbol_table.symbol(member_symbol).uses_this() {
+            return LoweredExpr::Unsupported;
+        }
+
+        let function = self.create_function(Function::new(
+            &format!("{}_{key}", object.sym),
+            false,
+            Ty::from(&fn_expr.function.return_type),
+        ));
+        self.lower_function(function, &fn_expr.function, false);
+
+        self.functions.insert(member_symbol, function);
+        LoweredExpr::Void
     }
 
     pub(crate) fn lower_fn_body(&mut self, ctx: &mut FnCtx, body: &FunctionBody) {
@@ -304,6 +398,9 @@ impl IrBuilder<'_> {
         let Some(key) = member.prop.as_ident().map(|i| i.sym.to_string()) else {
             return LoweredExpr::Unsupported;
         };
+        if let (Expr::Fn(fn_expr), Some(object)) = (assign.right.as_ref(), member.obj.as_ident()) {
+            return self.lower_member_fn(member, object, &key, fn_expr);
+        }
         let Some(object) = self.lower_expr(ctx, &member.obj).into_operand() else {
             return LoweredExpr::Unsupported;
         };

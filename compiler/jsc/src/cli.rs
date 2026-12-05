@@ -62,10 +62,10 @@ impl From<OptLevel> for String {
 /// Picks the codegen pipeline
 #[derive(Default, Debug, Copy, Clone, ValueEnum)]
 pub enum CodegenPipeline {
-    /// AST -> LLVM IR -> exe
     #[default]
-    V1,
     /// AST -> Analysis -> IR -> LLVM IR -> exe
+    V1,
+    /// Empty
     V2,
 }
 

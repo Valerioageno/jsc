@@ -84,10 +84,14 @@ impl<'a> Visit for StaticAnalyzer<'a> {
     fn visit_expr(&mut self, node: &jsc_ast::swc::ast::Expr) {
         match node {
             jsc_ast::swc::ast::Expr::Ident(ident) => self.visit_ident(ident),
-            jsc_ast::swc::ast::Expr::Assign(_) => {}
+            jsc_ast::swc::ast::Expr::Assign(assign_expr) => self.visit_assign_expr(assign_expr),
+            jsc_ast::swc::ast::Expr::Fn(fn_expr) => self.visit_fn_expr(fn_expr),
             jsc_ast::swc::ast::Expr::Call(call_expr) => self.visit_call_expr(call_expr),
             jsc_ast::swc::ast::Expr::Member(member_expr) => self.visit_member_expr(member_expr),
             jsc_ast::swc::ast::Expr::Object(object_lit) => self.visit_object_lit(object_lit),
+            jsc_ast::swc::ast::Expr::Unary(unary_expr) => self.visit_expr(&unary_expr.arg),
+            jsc_ast::swc::ast::Expr::Paren(paren_expr) => self.visit_expr(&paren_expr.expr),
+            jsc_ast::swc::ast::Expr::This(_) => self.mark_enclosing_function_uses_this(),
             jsc_ast::swc::ast::Expr::Bin(bin_expr) => {
                 self.visit_expr(&bin_expr.left);
                 self.visit_expr(&bin_expr.right);
@@ -196,33 +200,37 @@ impl<'a> Visit for StaticAnalyzer<'a> {
         }
     }
 
+    fn visit_assign_expr(&mut self, node: &jsc_ast::swc::ast::AssignExpr) {
+        if !node.right.is_fn_expr() {
+            let _ = self
+                .symbol_table
+                .add_prelude_reference("gc_add_key_value_to_obj");
+        }
+
+        let owner = node
+            .left
+            .as_simple()
+            .and_then(|target| target.as_member())
+            .and_then(|member_expr| self.analyze_assigned_member(member_expr));
+
+        match node.right.as_ref() {
+            jsc_ast::swc::ast::Expr::Fn(fn_expr) => {
+                self.analyze_function(&fn_expr.function, false, owner)
+            }
+            right => self.visit_expr(right),
+        }
+    }
+
+    fn visit_fn_expr(&mut self, node: &jsc_ast::swc::ast::FnExpr) {
+        self.analyze_function(&node.function, false, None);
+    }
+
     fn visit_fn_decl(&mut self, node: &jsc_ast::swc::ast::FnDecl) {
-        self.symbol_table
+        let owner = self
+            .symbol_table
             .declare_ident(&node.ident, SymbolKind::ValueFunction);
 
-        self.symbol_table.enter_scope(ScopeKind::Function);
-
-        for param in &node.function.params {
-            match &param.pat {
-                jsc_ast::swc::ast::Pat::Ident(param_ident) => {
-                    self.symbol_table
-                        .declare_ident(param_ident, SymbolKind::FunctionArgument);
-
-                    // If the function is just declared, all the arguments are automatically marked
-                    // as referenced
-                    if node.declare {
-                        let _ = self.symbol_table.add_reference(param_ident.sym.to_string());
-                    }
-                }
-                jsc_ast::swc::ast::Pat::Array(_) => {}
-                _ => {}
-            }
-        }
-
-        if let Some(body) = &node.function.body {
-            self.visit_function_body(body);
-        }
-        self.symbol_table.leave_scope();
+        self.analyze_function(&node.function, node.declare, Some(owner));
     }
 
     fn visit_function_body(&mut self, node: &jsc_ast::swc::ast::FunctionBody) {
