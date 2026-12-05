@@ -31,12 +31,22 @@ fn it_creates_global_booleans() {
 fn it_folds_logical_not_on_constants() {
     utils::assert_js_ir(
         r#"
+        declare function myFunction(a: boolean): void;
         const x: boolean = !true;
+
+        myFunction(x)
         "#,
         r#"
         module program
 
         global x: jsvalue = false
+
+        declare function myFunction(a: jsvalue): void
+
+        define function main(): void
+          block entry:
+            call function myFunction(global x): void
+            return void
         "#,
     );
 }
@@ -46,19 +56,21 @@ fn it_lowers_logical_not_on_non_constants() {
     utils::assert_js_ir(
         r#"
         declare function myFunction(a: boolean): void;
-        declare const flag: boolean;
+        declare function returnBoolean(): boolean;
 
-        myFunction(!flag)
+        myFunction(!returnBoolean())
         "#,
         r#"
         module program
 
         declare function myFunction(a: jsvalue): void
+        declare function returnBoolean(): jsvalue
 
         define function main(): void
           block entry:
-            local tmp0: jsvalue = !global flag
-            call function myFunction(local tmp0): void
+            local tmp0: jsvalue = call function returnBoolean(): jsvalue
+            local tmp1: jsvalue = !local tmp0
+            call function myFunction(local tmp1): void
             return void
         "#,
     );

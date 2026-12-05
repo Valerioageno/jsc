@@ -1,5 +1,7 @@
 use jsc_abi::JSValue;
-use jsc_ast::swc::ast::{BinaryOp, Decl, Expr, Lit, ModuleDecl, ModuleItem, Stmt, VarDeclarator};
+use jsc_ast::swc::ast::{
+    BinaryOp, Decl, Expr, Lit, ModuleDecl, ModuleItem, Stmt, UnaryOp, VarDeclarator,
+};
 
 pub(crate) fn const_eval(expr: &Expr) -> Option<f64> {
     match expr {
@@ -9,6 +11,10 @@ pub(crate) fn const_eval(expr: &Expr) -> Option<f64> {
             _ => None,
         },
         Expr::Paren(p) => const_eval(&p.expr),
+        Expr::Unary(u) if u.op == UnaryOp::Bang => {
+            let operand = JSValue::from_f64(const_eval(&u.arg)?);
+            Some(JSValue::from(!operand.to_boolean()).as_f64())
+        }
         Expr::Bin(b) => {
             let (l, r) = (const_eval(&b.left)?, const_eval(&b.right)?);
             match b.op {
