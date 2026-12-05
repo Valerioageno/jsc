@@ -1,0 +1,4 @@
+LLVM and LLD
+Copyright (c) LLVM Project contributors
+Licensed under the Apache License v2.0 with LLVM Exceptions.
+See licenses/LLVM-LICENSE.txt.
