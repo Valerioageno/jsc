@@ -70,6 +70,10 @@ impl Symbol {
         &self.name
     }
 
+    pub fn set_kind(&mut self, kind: SymbolKind) {
+        self.kind = kind;
+    }
+
     pub fn is_referenced(&self) -> bool {
         (self.flags & FLAG_IS_REFERENCED) != 0
     }

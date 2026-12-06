@@ -89,6 +89,13 @@ impl<'a> Visit for StaticAnalyzer<'a> {
             jsc_ast::swc::ast::Expr::Call(call_expr) => self.visit_call_expr(call_expr),
             jsc_ast::swc::ast::Expr::Member(member_expr) => self.visit_member_expr(member_expr),
             jsc_ast::swc::ast::Expr::Object(object_lit) => self.visit_object_lit(object_lit),
+            jsc_ast::swc::ast::Expr::This(this_expr) => self.visit_this_expr(this_expr),
+            jsc_ast::swc::ast::Expr::Arrow(arrow_expr) => match &*arrow_expr.body {
+                jsc_ast::swc::ast::ArrowFunctionBody::FunctionBody(block) => {
+                    self.visit_stmts(&block.stmts)
+                }
+                jsc_ast::swc::ast::ArrowFunctionBody::Expr(expr) => self.visit_expr(expr),
+            },
             jsc_ast::swc::ast::Expr::Bin(bin_expr) => {
                 self.visit_expr(&bin_expr.left);
                 self.visit_expr(&bin_expr.right);
@@ -147,6 +154,13 @@ impl<'a> Visit for StaticAnalyzer<'a> {
             jsc_ast::swc::ast::Expr::Object(obj_lit) => {
                 self.visit_object_lit_with_owner(obj_lit, key_symbol)
             }
+            jsc_ast::swc::ast::Expr::Fn(fn_expr) => {
+                if let Some(symbol) = key_symbol {
+                    self.symbol_table
+                        .set_symbol_kind(symbol, SymbolKind::ValueFunction);
+                }
+                self.visit_function_scope(&fn_expr.function, false);
+            }
             _ => self.visit_expr(&node.value),
         }
     }
@@ -196,34 +210,15 @@ impl<'a> Visit for StaticAnalyzer<'a> {
             _ => {}
         }
     }
-
     fn visit_fn_decl(&mut self, node: &jsc_ast::swc::ast::FnDecl) {
         self.symbol_table
             .declare_ident(&node.ident, SymbolKind::ValueFunction);
+        self.visit_function_scope(&node.function, node.declare);
+    }
 
-        self.symbol_table.enter_scope(ScopeKind::Function);
-
-        for param in &node.function.params {
-            match &param.pat {
-                jsc_ast::swc::ast::Pat::Ident(param_ident) => {
-                    self.symbol_table
-                        .declare_ident(param_ident, SymbolKind::FunctionArgument);
-
-                    // If the function is just declared, all the arguments are automatically marked
-                    // as referenced
-                    if node.declare {
-                        let _ = self.symbol_table.add_reference(param_ident.sym.to_string());
-                    }
-                }
-                jsc_ast::swc::ast::Pat::Array(_) => {}
-                _ => {}
-            }
-        }
-
-        if let Some(body) = &node.function.body {
-            self.visit_function_body(body);
-        }
-        self.symbol_table.leave_scope();
+    /// Right now all the functions lower to plain function calls
+    fn visit_this_expr(&mut self, node: &jsc_ast::swc::ast::ThisExpr) {
+        self.error(node.span, "`this` is not supported");
     }
 
     fn visit_function_body(&mut self, node: &jsc_ast::swc::ast::FunctionBody) {

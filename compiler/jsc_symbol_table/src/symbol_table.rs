@@ -34,6 +34,24 @@ impl SymbolTable {
         }
     }
 
+    pub fn symbol(&self, symbol: SymbolId) -> Symbol {
+        self.symbols[symbol.0].clone()
+    }
+
+    pub fn resolve_member_path(&self, root: SymbolId, rest: &[String]) -> Option<SymbolId> {
+        rest.iter()
+            .try_fold(root, |owner, segment| self.child_symbol(owner, segment))
+    }
+
+    pub fn set_symbol_kind(&mut self, symbol: SymbolId, kind: SymbolKind) {
+        self.symbols[symbol.0].set_kind(kind);
+    }
+
+    pub fn child_symbol(&self, owner: SymbolId, name: &str) -> Option<SymbolId> {
+        let scope = self.symbols[owner.0].child_scope()?;
+        self.scopes[scope.0].value_bindings.get(name).copied()
+    }
+
     pub fn symbol_for_ident(&self, ident: &Ident) -> Option<Symbol> {
         let symbol_id = self.bindings.get(&BindingKey::from(ident))?;
         Some(self.symbols[symbol_id.0].clone())
