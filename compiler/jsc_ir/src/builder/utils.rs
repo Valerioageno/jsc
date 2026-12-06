@@ -3,6 +3,12 @@ use jsc_ast::swc::ast::{
     BinaryOp, Decl, Expr, Lit, ModuleDecl, ModuleItem, Stmt, UnaryOp, VarDeclarator,
 };
 
+const MEMBER_FUNCTION_SEPARATOR: &str = "$";
+
+pub(crate) fn member_function_name(path: &[String]) -> String {
+    path.join(MEMBER_FUNCTION_SEPARATOR)
+}
+
 pub(crate) fn const_eval(expr: &Expr) -> Option<f64> {
     match expr {
         Expr::Lit(lit) => match lit {

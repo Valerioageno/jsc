@@ -1,11 +1,11 @@
 use jsc_abi::JSValue;
 use jsc_ast::swc::ast::{
-    AssignExpr, AssignOp, BinExpr, BlockStmt, CallExpr, Decl, Expr, ExprStmt, Function,
-    FunctionBody, Ident, IfStmt, Lit, ObjectLit, PropName, PropOrSpread, ReturnStmt, Stmt,
-    UnaryExpr, UnaryOp, VarDecl,
+    AssignExpr, AssignOp, BinExpr, BlockStmt, CallExpr, Decl, Expr, ExprStmt, FnExpr, Function,
+    FunctionBody, Ident, IfStmt, Lit, MemberExpr, ObjectLit, PropName, PropOrSpread, ReturnStmt,
+    Stmt, UnaryExpr, UnaryOp, VarDecl,
 };
 use jsc_ast::swc::visit::Visit;
-use jsc_symbol_table::{ScopeKind, SymbolId};
+use jsc_symbol_table::{ScopeKind, SymbolId, SymbolKind};
 
 use crate::{
     BlockId, FuncId, Instruction, IrBuilder, OpType, Operand, PreludeFn, Terminator, Ty,
@@ -13,6 +13,7 @@ use crate::{
 };
 
 use super::fn_ctx::FnCtx;
+use super::utils::member_function_name;
 
 #[derive(Debug)]
 pub enum LoweredExpr {
@@ -99,24 +100,41 @@ impl IrBuilder<'_> {
         }
     }
 
+    fn terminate_with_default_return(&mut self, ctx: &FnCtx) {
+        let return_type = self.ir.current_module_mut().functions()[ctx.id()].return_type();
+
+        match return_type {
+            Ty::Void => self.terminate(ctx, Terminator::void()),
+            _ => self.terminate(
+                ctx,
+                Terminator::Return {
+                    op: Operand::Value(JSValue::UNDEFINED),
+                },
+            ),
+        }
+    }
+
     fn lower_return_stmt(&mut self, ctx: &mut FnCtx, stmt: &ReturnStmt) {
-        if let Some(ret_expr) = &stmt.arg {
-            match self.lower_expr(ctx, ret_expr) {
-                LoweredExpr::Const(value) => {
-                    self.terminate(
-                        ctx,
-                        Terminator::Return {
-                            op: Operand::Value(value),
-                        },
-                    );
-                }
-                LoweredExpr::Value(op, _) => {
-                    self.terminate(ctx, Terminator::Return { op });
-                }
-                // If the return statement is not valid, it gets automatically assigned given the
-                // return type of the function
-                LoweredExpr::Unsupported | LoweredExpr::Void => {}
+        let Some(ret_expr) = &stmt.arg else {
+            self.terminate_with_default_return(ctx);
+            return;
+        };
+
+        match self.lower_expr(ctx, ret_expr) {
+            LoweredExpr::Const(value) => {
+                self.terminate(
+                    ctx,
+                    Terminator::Return {
+                        op: Operand::Value(value),
+                    },
+                );
             }
+            LoweredExpr::Value(op, _) => {
+                self.terminate(ctx, Terminator::Return { op });
+            }
+            // If the return statement is not valid, it gets automatically assigned given the
+            // return type of the function
+            LoweredExpr::Unsupported | LoweredExpr::Void => {}
         }
     }
 
@@ -312,8 +330,16 @@ impl IrBuilder<'_> {
         let Some(object) = self.lower_expr(ctx, &member.obj).into_operand() else {
             return LoweredExpr::Unsupported;
         };
-        let Some(value) = self.lower_expr(ctx, &assign.right).into_operand() else {
-            return LoweredExpr::Unsupported;
+
+        let value = match &*assign.right {
+            Expr::Fn(fn_expr) => match self.lower_function_property(member, fn_expr) {
+                Some(func) => Operand::Func(func),
+                None => return LoweredExpr::Unsupported,
+            },
+            right => match self.lower_expr(ctx, right).into_operand() {
+                Some(value) => value,
+                None => return LoweredExpr::Unsupported,
+            },
         };
 
         self.call_prelude(
@@ -400,22 +426,34 @@ impl IrBuilder<'_> {
         if self
             .ir
             .current_module_mut()
-            .block(block)
+            .block(ctx.current_block())
             .terminator()
             .is_none()
         {
-            match Ty::from(&function.return_type) {
-                Ty::Void => self.terminate(&ctx, Terminator::void()),
-                _ => self.terminate(
-                    &ctx,
-                    Terminator::Return {
-                        op: Operand::Value(JSValue::UNDEFINED),
-                    },
-                ),
-            }
+            self.terminate_with_default_return(&ctx);
         }
 
         func
+    }
+
+    fn lower_function_property(&mut self, member: &MemberExpr, fn_expr: &FnExpr) -> Option<FuncId> {
+        let property = self.resolve_member_callee(member)?;
+        if self.symbol_table.symbol(property).kind() != SymbolKind::ValueFunction {
+            return None;
+        }
+
+        let mut path = Vec::new();
+        jsc_ast::utils::collect_member_path(member, &mut path);
+
+        let mut path = Vec::new();
+        jsc_ast::utils::collect_member_path(member, &mut path);
+
+        Some(self.lower_function(
+            &member_function_name(&path),
+            &fn_expr.function,
+            false,
+            property,
+        ))
     }
 
     pub(crate) fn lower_object(
@@ -438,15 +476,21 @@ impl IrBuilder<'_> {
             };
 
             if let Expr::Fn(fn_expr) = value {
-                let Some(property) =
-                    owner.and_then(|owner| self.symbol_table.child_symbol(owner, &key))
-                else {
+                let Some(owner) = owner else {
+                    continue;
+                };
+                let Some(property) = self.symbol_table.child_symbol(owner, &key) else {
                     continue;
                 };
 
+                let function_name = member_function_name(&[
+                    self.symbol_table.symbol(owner).name().to_string(),
+                    key.clone(),
+                ]);
+
                 // NOTE: At the current stage, we don't support `this`, hence every function call is
                 // automatically lowered to a simple fn call
-                let func = self.lower_function(&key, &fn_expr.function, false, property);
+                let func = self.lower_function(&function_name, &fn_expr.function, false, property);
 
                 // NOTE: Even if not used, the function pointer is already allocated to the object prop
                 self.call_prelude(

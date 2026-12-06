@@ -102,3 +102,45 @@ fn it_returns_custom_value() {
         "#,
     );
 }
+
+#[test]
+fn it_terminates_the_block_on_an_empty_return() {
+    utils::assert_js_ir(
+        r#"
+        declare function printNumber(value: number): void;
+
+        function f(a: boolean) {
+          if (a) {
+            return;
+          }
+
+          printNumber(2)
+        }
+
+        f(true)
+        "#,
+        r#"
+        module program
+
+        declare function printNumber(value: jsvalue): void
+
+        define function f(a: jsvalue): jsvalue
+          block entry:
+            local tmp0: bool = convert local a
+
+            branch local tmp0, block if.then.0, block if.end.0
+
+          block if.then.0:
+            return undefined
+
+          block if.end.0:
+            call function printNumber(2.0): void
+            return undefined
+
+        define function main(): void
+          block entry:
+            call function f(true): jsvalue
+            return void
+        "#,
+    );
+}
