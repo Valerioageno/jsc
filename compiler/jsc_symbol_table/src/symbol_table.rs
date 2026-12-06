@@ -45,6 +45,38 @@ impl SymbolTable {
             .try_fold(root, |owner, segment| self.child_symbol(owner, segment))
     }
 
+    /// Declare an object member lazily, ie `const x = {}; x.a = 2`
+    pub fn declare_member(
+        &mut self,
+        owner: SymbolId,
+        name: &str,
+        span: Span,
+        kind: SymbolKind,
+    ) -> SymbolId {
+        let scope = match self.symbols[owner.0].child_scope() {
+            Some(scope) => scope,
+            None => {
+                let scope = ScopeId(self.scopes.len());
+                self.scopes.push(Scope::new(
+                    scope,
+                    ScopeKind::Object,
+                    Some(self.symbols[owner.0].scope()),
+                ));
+                self.symbols[owner.0].set_child_scope(scope);
+                scope
+            }
+        };
+
+        let symbol_id = SymbolId(self.symbols.len());
+        self.symbols
+            .push(Symbol::new(symbol_id, name.to_string(), kind, scope, span));
+        self.scopes[scope.0]
+            .value_bindings
+            .insert(name.to_string(), symbol_id);
+
+        symbol_id
+    }
+
     pub fn set_symbol_kind(&mut self, symbol: SymbolId, kind: SymbolKind) {
         self.symbols[symbol.0].set_kind(kind);
     }

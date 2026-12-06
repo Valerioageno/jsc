@@ -81,10 +81,20 @@ impl<'a> Visit for StaticAnalyzer<'a> {
         self.visit_expr(&node.expr);
     }
 
+    fn visit_assign_expr(&mut self, node: &jsc_ast::swc::ast::AssignExpr) {
+        let Some(member) = node.left.as_simple().and_then(|simple| simple.as_member()) else {
+            return;
+        };
+
+        if let Some(owner) = self.property_owner(member) {
+            self.visit_member_assign(owner, member, &node.right)
+        }
+    }
+
     fn visit_expr(&mut self, node: &jsc_ast::swc::ast::Expr) {
         match node {
             jsc_ast::swc::ast::Expr::Ident(ident) => self.visit_ident(ident),
-            jsc_ast::swc::ast::Expr::Assign(_) => {}
+            jsc_ast::swc::ast::Expr::Assign(assign_expr) => self.visit_assign_expr(assign_expr),
             jsc_ast::swc::ast::Expr::Unary(unary_expr) => self.visit_expr(&unary_expr.arg),
             jsc_ast::swc::ast::Expr::Call(call_expr) => self.visit_call_expr(call_expr),
             jsc_ast::swc::ast::Expr::Member(member_expr) => self.visit_member_expr(member_expr),

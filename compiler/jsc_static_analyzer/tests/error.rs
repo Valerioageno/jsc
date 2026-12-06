@@ -1,6 +1,13 @@
 mod utils;
 
 #[test]
+fn it_reports_an_error_when_calling_an_undeclared_function_property() {
+    let errors = utils::analyze_errors("function f() {} f.g();");
+
+    assert_eq!(errors, vec!["Property \"f.g\" not found".to_string()]);
+}
+
+#[test]
 fn it_reports_an_error_when_referencing_a_non_existing_value() {
     let errors = utils::analyze_errors("const a = x;");
 

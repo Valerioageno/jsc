@@ -182,3 +182,32 @@ fn it_finds_the_child_symbol_of_an_owner() {
         SymbolKind::ValueFunction
     );
 }
+
+#[test]
+fn it_declares_a_function_assigned_to_an_empty_object_property() {
+    let artifacts = utils::analyze("const x = {}; x.myFn = function() {}; x.myFn();")
+        .expect("Failed to analyze");
+
+    let my_fn = artifacts
+        .symbol_table
+        .symbols_where(|s| s.name() == "myFn")
+        .next()
+        .expect("symbol `myFn` should be declared");
+
+    assert_eq!(my_fn.kind(), SymbolKind::ValueFunction);
+    assert!(my_fn.is_referenced());
+}
+
+#[test]
+fn it_declares_a_value_assigned_to_an_empty_object_property() {
+    let artifacts =
+        utils::analyze("const x = {}; x.a = 10; const b = x.a;").expect("Failed to analyze");
+
+    let a = artifacts
+        .symbol_table
+        .symbols_where(|s| s.name() == "a")
+        .next()
+        .expect("symbol `a` should be declared");
+
+    assert_eq!(a.kind(), SymbolKind::ObjIdent);
+}

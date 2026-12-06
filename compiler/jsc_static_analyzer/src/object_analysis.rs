@@ -1,6 +1,8 @@
 use crate::static_analyzer::StaticAnalyzer;
 
+use jsc_ast::swc::ast::MemberExpr;
 use jsc_ast::swc::visit::Visit;
+use jsc_ast::utils::collect_member_path;
 use jsc_symbol_table::{ScopeKind, SymbolId};
 
 /// Prelude functions the lowering of an object literal calls
@@ -11,6 +13,16 @@ const OBJECT_LITERAL_PRELUDE_FNS: [&str; 3] = [
 ];
 
 impl StaticAnalyzer<'_> {
+    pub(crate) fn property_owner(&self, member: &MemberExpr) -> Option<SymbolId> {
+        let mut path = Vec::new();
+        if !collect_member_path(member, &mut path) {
+            return None;
+        }
+
+        let (_, owner_path) = path.split_last()?;
+        self.symbol_table.resolve_path(owner_path)
+    }
+
     pub(crate) fn visit_object_lit_with_owner(
         &mut self,
         node: &jsc_ast::swc::ast::ObjectLit,
