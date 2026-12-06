@@ -1,12 +1,9 @@
 use crate::cli::{CodegenArgs, CodegenPipeline, CompileArgs};
 use jsc_ast::swc::common::errors::Handler;
 use jsc_ast::swc::common::{SourceMap, sync::Lrc};
-use jsc_ast::visit::AstVisitor;
 use jsc_graph::{ModuleGraph, ModuleGraphError};
 use jsc_ir::IrBuilder;
-use jsc_llvm_codegen::codegen::CodeGen;
 use jsc_llvm_codegen::memory_buffer::MemoryBuffer;
-use jsc_llvm_codegen::module::Module;
 use jsc_llvm_codegen::target_machine::{TargetMachine, init_targets};
 use jsc_llvm_codegen::{IrCodegen, ModuleCodegenCompileErr};
 use jsc_static_analyzer::{StaticAnalysisArtifacts, StaticAnalysisError, StaticAnalyzer};
@@ -161,62 +158,6 @@ impl Compiler {
 
         match self.codegen.pipeline {
             CodegenPipeline::V1 => {
-                init_targets();
-                let llvm_module = Module::new();
-                let mut codegen = CodeGen::new(&llvm_module);
-
-                codegen.visit_program(&program);
-                codegen.dump_module();
-
-                let mut buffer = MemoryBuffer::default();
-                let target_machine = TargetMachine::new(
-                    c"x86_64-unknown-linux-musl".into(),
-                    c"raptorlake".into(),
-                    c"".into(),
-                );
-
-                codegen.run_optimization_passes(&target_machine, self.codegen.opt_level.into());
-
-                codegen.compile_to_obj(&mut buffer, target_machine);
-
-                if !self.output_folder.exists()
-                    && let Err(_e) = std::fs::create_dir(&self.output_folder)
-                {
-                    return Err(CompilationError::FailedToCreateDistFolder);
-                }
-
-                self.generate_runtime_source()?;
-
-                let tmp_dir = self.output_folder.join("tmp");
-
-                if let Err(_e) = std::fs::write(tmp_dir.join("program.o"), buffer.bytes()) {
-                    return Err(CompilationError::FailedToGenerateFile);
-                }
-
-                let out_file = self.output_folder.join(&self.executable_name);
-
-                if jsc_linker::link_elf(vec![
-                    "ld.lld",
-                    "-static",
-                    "-nostdlib",
-                    &format!("{RUST_RUNTIME_LIBS_PATH}/crt1.o"),
-                    &format!("{RUST_RUNTIME_LIBS_PATH}/crti.o"),
-                    &tmp_dir.join("runtime.a").to_string_lossy(),
-                    &tmp_dir.join("program.o").to_string_lossy(),
-                    &format!("{RUST_RUNTIME_LIBS_PATH}/crtn.o"),
-                    // TODO: Let JSC load the correct lib archives
-                    &format!("{RUST_RUNTIME_LIBS_PATH}/libc.a"),
-                    &format!("{RUST_RUNTIME_LIBS_PATH}/libunwind.a"),
-                    "/usr/lib/gcc/x86_64-linux-gnu/12/libgcc.a",
-                    "-o",
-                    &out_file.to_string_lossy(),
-                ])
-                .is_err()
-                {
-                    return Err(CompilationError::FaieldToLink);
-                };
-            }
-            CodegenPipeline::V2 => {
                 let StaticAnalysisArtifacts { symbol_table } =
                     StaticAnalyzer::new(&program, source_map.clone(), &handler).analyze()?;
 
@@ -288,6 +229,9 @@ impl Compiler {
                 {
                     return Err(CompilationError::FaieldToLink);
                 };
+            }
+            CodegenPipeline::V2 => {
+                panic!("Not implemented")
             }
         }
 

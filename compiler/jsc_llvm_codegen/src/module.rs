@@ -16,7 +16,7 @@ use llvm_sys::core::{
 
 use llvm_sys::LLVMAttributeFunctionIndex;
 use llvm_sys::LLVMLinkage;
-use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef, LLVMTypeRef};
+use llvm_sys::prelude::{LLVMContextRef, LLVMModuleRef};
 
 /// Modules are the top level container of all other LLVM Intermediate
 /// Representation (IR) objects. Each module directly contains a list
@@ -174,23 +174,7 @@ impl<'llvm> Module {
         (fn_value, self.append_basic_block(fn_value, fn_name))
     }
 
-    /// Create all the types related to a function definition
     pub fn create_fn_types(
-        &'llvm self,
-        ret_type: Type<'llvm>,
-        args: &mut [LLVMTypeRef],
-    ) -> Type<'llvm> {
-        unsafe {
-            Type::new(LLVMFunctionType(
-                ret_type.value_ref(),
-                args.as_mut_ptr(),
-                args.len() as u32,
-                0,
-            ))
-        }
-    }
-
-    pub fn v2_create_fn_types(
         &'llvm self,
         ret_type: Type<'llvm>,
         args: Vec<Type<'llvm>>,

@@ -2,7 +2,7 @@ use core::ffi;
 use core::mem::MaybeUninit;
 use core::ptr::addr_of_mut;
 
-use jsc_abi::{JSValue, TAG_FALSE, TAG_NULL, TAG_TRUE, TAG_UNDEFINED};
+use jsc_abi::{JSValue, TAG_NULL, TAG_UNDEFINED};
 use jsc_allocator::free_list::FreeList;
 
 pub const GC_HEADER_SIZE: usize = 8;
@@ -28,8 +28,9 @@ pub extern "C" fn gc_init() {
         ));
         addr_of_mut!(GLOBAL_OBJECT_PROTO)
             .write(MaybeUninit::new(gc_alloc_object(f64::from_bits(TAG_NULL))));
-        addr_of_mut!(GLOBAL_FUNCTION_PROTO)
-            .write(MaybeUninit::new(gc_alloc_object(gc_global_object_proto())));
+        addr_of_mut!(GLOBAL_FUNCTION_PROTO).write(MaybeUninit::new(gc_alloc_object(
+            gc_get_global_object_proto(),
+        )));
     }
 }
 
@@ -40,7 +41,7 @@ pub fn get_allocator() -> *mut FreeList {
 /// Boxed `f64` JSValue for the shared root object -- the default `proto`
 /// used by every object literal until an explicit proto is supported.
 #[unsafe(no_mangle)]
-pub extern "C" fn gc_global_object_proto() -> f64 {
+pub extern "C" fn gc_get_global_object_proto() -> f64 {
     unsafe { (*addr_of_mut!(GLOBAL_OBJECT_PROTO)).assume_init() }
 }
 
@@ -59,7 +60,7 @@ pub extern "C" fn gc_alloc(boxed_value: f64) -> f64 {
         return boxed_value;
     }
 
-    gc_alloc_object(gc_global_object_proto())
+    gc_alloc_object(gc_get_global_object_proto())
 }
 
 #[unsafe(no_mangle)]
@@ -156,7 +157,7 @@ pub extern "C" fn gc_object_get_proto(obj_boxed: f64) -> f64 {
 /// # Safety
 /// Might deference a pointer
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn gc_object_set(
+pub unsafe extern "C" fn gc_add_key_value_to_obj(
     obj_boxed: f64,
     key: *const core::ffi::c_char,
     value_boxed: f64,
@@ -261,58 +262,4 @@ pub unsafe extern "C" fn gc_object_get(obj_boxed: f64, key: *const core::ffi::c_
             current = JSValue::from(f64::from_bits(proto_bits));
         }
     }
-}
-
-// We should move these checks on LLVM IR side, to enable optimizations
-#[unsafe(no_mangle)]
-pub extern "C" fn gc_strict_equals(a: f64, b: f64) -> f64 {
-    let bool_tag = if JSValue::from(a).strict_equals(&JSValue::from(b)) {
-        TAG_TRUE
-    } else {
-        TAG_FALSE
-    };
-
-    f64::from_bits(bool_tag)
-}
-
-// We should move these checks on LLVM IR side, to enable optimizations
-#[unsafe(no_mangle)]
-pub extern "C" fn gc_strict_not_equals(a: f64, b: f64) -> f64 {
-    let bool_tag = if JSValue::from(a).strict_equals(&JSValue::from(b)) {
-        TAG_FALSE
-    } else {
-        TAG_TRUE
-    };
-
-    f64::from_bits(bool_tag)
-}
-
-// We should move these checks on LLVM IR side, to enable optimizations
-#[unsafe(no_mangle)]
-pub extern "C" fn gc_logical_not(value: f64) -> f64 {
-    let bool_tag = if JSValue::from(value).to_boolean() {
-        TAG_FALSE
-    } else {
-        TAG_TRUE
-    };
-
-    f64::from_bits(bool_tag)
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn gc_read(boxed_ptr: f64) -> f64 {
-    let js = JSValue::from(boxed_ptr);
-
-    if js.is_number() {
-        return js.as_number();
-    }
-
-    let ptr = js.as_ptr();
-    if ptr.is_null() {
-        return f64::from_bits(TAG_UNDEFINED);
-    }
-
-    let value = unsafe { ((ptr as *mut u8).add(GC_HEADER_SIZE) as *const u64).read() };
-
-    f64::from_bits(value)
 }

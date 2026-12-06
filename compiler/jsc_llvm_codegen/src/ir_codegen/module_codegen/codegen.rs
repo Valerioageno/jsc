@@ -123,7 +123,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
             })
             .collect();
 
-        let fn_type = self.module.v2_create_fn_types(ret_type, param_types);
+        let fn_type = self.module.create_fn_types(ret_type, param_types);
         self.module.add_fn_declaration(fn_type, fn_name.as_c_str());
 
         Ok(())
@@ -267,7 +267,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
                     })?;
                 let ty = self.convert_type_into_llvm_type(&global.value_type());
 
-                self.builder().v2_load(ty, llvm_global, c"")
+                self.builder().load(ty, llvm_global, c"")
             }
             Operand::Local(id) => {
                 let local = self.get_local_by_id(id);
@@ -278,7 +278,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
                     LocalValue::Ssa(value) => *value,
                     LocalValue::_Slot(ptr) => {
                         let ty = self.convert_type_into_llvm_type(local.ty());
-                        self.builder().v2_load(ty, *ptr, c"")
+                        self.builder().load(ty, *ptr, c"")
                     }
                 }
             }

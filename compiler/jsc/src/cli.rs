@@ -62,10 +62,10 @@ impl From<OptLevel> for String {
 /// Picks the codegen pipeline
 #[derive(Default, Debug, Copy, Clone, ValueEnum)]
 pub enum CodegenPipeline {
-    /// AST -> LLVM IR -> exe
+    /// AST -> Analysis -> IR -> LLVM IR -> exe
     #[default]
     V1,
-    /// AST -> Analysis -> IR -> LLVM IR -> exe
+    /// Empty
     V2,
 }
 
@@ -75,7 +75,6 @@ impl TryFrom<&str> for CodegenPipeline {
     fn try_from(value: &str) -> Result<Self, Self::Error> {
         match value {
             "V1" => Ok(CodegenPipeline::V1),
-            "V2" => Ok(CodegenPipeline::V2),
             _ => Err(format!("Invalid pipeline: {value}")),
         }
     }

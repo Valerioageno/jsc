@@ -32,7 +32,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
             })
             .collect();
 
-        let fn_type = self.llvm_module().v2_create_fn_types(ret_type, param_types);
+        let fn_type = self.llvm_module().create_fn_types(ret_type, param_types);
 
         let llvm_function = self
             .llvm_module()
@@ -48,7 +48,7 @@ impl<'llvm> ModuleCodegen<'llvm> {
 
         let call_value = self
             .builder()
-            .v2_fn_call(c"", fn_type, llvm_function, llvm_args);
+            .fn_call(c"", fn_type, llvm_function, llvm_args);
 
         if let Some(dest) = destination {
             ctx.push_local(*dest, LocalValue::Ssa(call_value))
