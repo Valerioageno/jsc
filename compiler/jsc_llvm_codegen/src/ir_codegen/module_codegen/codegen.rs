@@ -67,7 +67,11 @@ impl<'llvm> ModuleCodegen<'llvm> {
         }
 
         for (_, function) in self.ir_module.functions().iter() {
-            self.build_function(function)?
+            self.declare_function(function)?
+        }
+
+        for (_, function) in self.ir_module.functions().iter() {
+            self.build_function_body(function)?
         }
         Ok(())
     }
@@ -106,9 +110,8 @@ impl<'llvm> ModuleCodegen<'llvm> {
         Ok(())
     }
 
-    fn build_function(&self, function: &Function) -> CompilationResult {
+    fn declare_function(&self, function: &Function) -> CompilationResult {
         let fn_name = CString::new(function.name())?;
-
         let ret_type = self.convert_type_into_llvm_type(&function.return_type());
 
         let param_types: Vec<Type> = function
@@ -121,33 +124,46 @@ impl<'llvm> ModuleCodegen<'llvm> {
             .collect();
 
         let fn_type = self.module.v2_create_fn_types(ret_type, param_types);
+        self.module.add_fn_declaration(fn_type, fn_name.as_c_str());
 
-        let llvm_function = self.module.add_fn_declaration(fn_type, fn_name.as_c_str());
+        Ok(())
+    }
 
-        if !function.declare() {
-            let mut ctx = FnCtx::new();
+    fn build_function_body(&self, function: &Function) -> CompilationResult {
+        if function.declare() {
+            return Ok(());
+        }
 
-            for (i, local_id) in function.parameters().iter().enumerate() {
-                let value = llvm_function.get_param(i as u32);
-                if let Some(value) = value {
-                    value.set_name(self.get_local_by_id(local_id).name());
-                    ctx.push_local(*local_id, LocalValue::Ssa(value));
-                }
+        let fn_name = CString::new(function.name())?;
+        let llvm_function = self
+            .module
+            .get_named_function(fn_name.as_c_str())
+            .ok_or_else(|| {
+                ModuleCodegenCompileErr::LLVMFunctionNotFound(fn_name.to_string_lossy().to_string())
+            })?;
+
+        let mut ctx = FnCtx::new();
+
+        for (i, local_id) in function.parameters().iter().enumerate() {
+            let value = llvm_function.get_param(i as u32);
+            if let Some(value) = value {
+                value.set_name(self.get_local_by_id(local_id).name());
+                ctx.push_local(*local_id, LocalValue::Ssa(value));
             }
+        }
 
-            // Pass 1: create every LLVM block so branches can target later ones
-            for block_id in function.blocks() {
-                let name = CString::new(self.ir_module().block(*block_id).name())?;
-                let llvm_block = self
-                    .module
-                    .append_basic_block(llvm_function, name.as_c_str());
-                ctx.push_block(*block_id, llvm_block);
-            }
+        // Pass 1: create every LLVM block so branches can target later ones
+        for block_id in function.blocks() {
+            let name = CString::new(self.ir_module().block(*block_id).name())?;
+            let llvm_block = self
+                .module
+                .append_basic_block(llvm_function, name.as_c_str());
+            ctx.push_block(*block_id, llvm_block);
+        }
 
-            // Pass 2: emit instructions and terminators
-            for block_id in function.blocks() {
-                self.build_basic_block(*block_id, &mut ctx)?;
-            }
+        // Pass 2: emit instructions and terminators
+        for block_id in function.blocks() {
+            self.build_basic_block(*block_id, &mut ctx)?;
         }
 
         Ok(())
@@ -269,6 +285,28 @@ impl<'llvm> ModuleCodegen<'llvm> {
             Operand::Str(value) => {
                 let value = CString::new(value.as_str())?;
                 self.builder().global_string_ptr(&value)
+            }
+            Operand::Func(id) => {
+                let function = self.get_fn_by_id(id);
+                let fn_name = CString::new(function.name())?;
+                let llvm_function = self
+                    .llvm_module()
+                    .get_named_function(fn_name.as_c_str())
+                    .ok_or_else(|| {
+                        ModuleCodegenCompileErr::LLVMFunctionNotFound(
+                            fn_name.to_string_lossy().to_string(),
+                        )
+                    })?;
+
+                let i64_ty = self.llvm_module().type_i64();
+                let f64_ty = self.llvm_module().type_f64();
+
+                let address = self.builder().ptr_to_int(llvm_function.value(), i64_ty);
+                let tagged = self
+                    .builder()
+                    .or(address, i64_ty.const_i64(jsc_abi::TAG_PTR));
+
+                self.builder().bitcast(tagged, f64_ty)
             }
             Operand::Value(value) => self.llvm_module().type_f64().const_f64(value.as_f64()),
             Operand::Void => self.llvm_module().type_void().const_void(),

@@ -5,6 +5,7 @@ use crate::type_::Type;
 use crate::value::Value;
 use llvm_sys::LLVMIntPredicate;
 use llvm_sys::LLVMRealPredicate;
+use llvm_sys::core::LLVMBuildPtrToInt;
 use llvm_sys::core::{
     LLVMAddIncoming, LLVMBuildAlloca, LLVMBuildArrayAlloca, LLVMBuildBitCast, LLVMBuildBr,
     LLVMBuildCall2, LLVMBuildCondBr, LLVMBuildFAdd, LLVMBuildFCmp, LLVMBuildFDiv, LLVMBuildFSub,
@@ -27,6 +28,18 @@ pub struct Builder<'llvm> {
 impl<'llvm> Builder<'llvm> {
     pub fn value_ref(&self) -> LLVMBuilderRef {
         self.builder
+    }
+
+    pub fn ptr_to_int(&self, value: Value<'llvm>, dest_ty: Type<'llvm>) -> Value<'llvm> {
+        let value_ref = unsafe {
+            LLVMBuildPtrToInt(
+                self.builder,
+                value.value_ref(),
+                dest_ty.value_ref(),
+                c"ptrtoint".as_ptr(),
+            )
+        };
+        Value::new(value_ref)
     }
 
     pub fn fcmp_oeq(&self, lhs: Value<'llvm>, rhs: Value<'llvm>) -> Value<'llvm> {

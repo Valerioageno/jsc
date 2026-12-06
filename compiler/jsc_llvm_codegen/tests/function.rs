@@ -71,3 +71,35 @@ fn it_returns_custom_value() {
         "#,
     );
 }
+
+#[test]
+fn it_calls_an_object_function_directly() {
+    utils::assert_js_llvm_ir(
+        r#"
+        const x = { myFn: function() {} }
+
+        x.myFn()
+        "#,
+        r#"
+        @x = global double 0.000000e+00
+        @str = private unnamed_addr constant [5 x i8] c"myFn\00", align 1
+
+        define void @main() {
+        entry:
+          %0 = call double @gc_get_global_object_proto()
+          %1 = call double @gc_alloc_object(double %0)
+          %or = or i64 ptrtoint (ptr @myFn to i64), 9222246136947933184
+          %bitcast = bitcast i64 %or to double
+          %2 = call double @gc_add_key_value_to_obj(double %1, ptr @str, double %bitcast)
+          store double %1, ptr @x, align 8
+          %3 = call double @myFn()
+          ret void
+        }
+
+        define double @myFn() {
+        entry:
+          ret double 0x7FF8000000000000
+        }
+        "#,
+    );
+}
