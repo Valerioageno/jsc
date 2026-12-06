@@ -88,15 +88,15 @@ fn it_calls_an_object_function_directly() {
         entry:
           %0 = call double @gc_get_global_object_proto()
           %1 = call double @gc_alloc_object(double %0)
-          %or = or i64 ptrtoint (ptr @myFn to i64), 9222246136947933184
+          %or = or i64 ptrtoint (ptr @"x$myFn" to i64), 9222246136947933184
           %bitcast = bitcast i64 %or to double
           %2 = call double @gc_add_key_value_to_obj(double %1, ptr @str, double %bitcast)
           store double %1, ptr @x, align 8
-          %3 = call double @myFn()
+          %3 = call double @"x$myFn"()
           ret void
         }
 
-        define double @myFn() {
+        define double @"x$myFn"() {
         entry:
           ret double 0x7FF8000000000000
         }
