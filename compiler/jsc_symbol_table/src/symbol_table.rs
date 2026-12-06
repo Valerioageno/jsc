@@ -38,6 +38,8 @@ impl SymbolTable {
         self.symbols[symbol.0].clone()
     }
 
+    /// Return the Symbol of a member given it's full path
+    /// ie. `vec!["obj", "field1", "field2"]` -> `field2's Symbol`
     pub fn resolve_member_path(&self, root: SymbolId, rest: &[String]) -> Option<SymbolId> {
         rest.iter()
             .try_fold(root, |owner, segment| self.child_symbol(owner, segment))

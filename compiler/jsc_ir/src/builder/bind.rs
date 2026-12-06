@@ -21,7 +21,7 @@ impl IrBuilder<'_> {
     /// it is automatically set. Otherwise it's set as `null` and
     /// initialized in the `main` function
     pub(crate) fn bind_global(&mut self, ctx: &mut FnCtx, sym: &Symbol, init: &Expr) {
-        match self.lower_expr(ctx, init) {
+        match self.lower_init(ctx, sym, init) {
             LoweredExpr::Const(n) => self.bind_const_global(sym, n),
             LoweredExpr::Value(op, ty) => {
                 let g = self.create_global(Global::new(sym.name().into(), ty, GlobalInit::Null));
@@ -32,9 +32,18 @@ impl IrBuilder<'_> {
         }
     }
 
+    /// Initialize an expression initialization so that in case of nested object we keep track of
+    /// the chain.
+    fn lower_init(&mut self, ctx: &mut FnCtx, sym: &Symbol, init: &Expr) -> LoweredExpr {
+        match init {
+            Expr::Object(obj) => self.lower_object(ctx, obj, Some(sym.id())),
+            _ => self.lower_expr(ctx, init),
+        }
+    }
+
     /// Bind a local variable within a funcion.
     pub(crate) fn bind_local(&mut self, ctx: &mut FnCtx, sym: &Symbol, init: &Expr) {
-        let expr = self.lower_expr(ctx, init);
+        let expr = self.lower_init(ctx, sym, init);
         self.bind_local_from_lowered_expr(ctx, sym, expr)
     }
 

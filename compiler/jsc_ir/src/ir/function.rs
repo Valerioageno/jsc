@@ -1,6 +1,6 @@
 use std::fmt;
 
-use jsc_ast::swc::ast::FnDecl;
+use jsc_ast::swc::ast::{FnDecl, Function as SwcFunction};
 
 use crate::{BlockId, LocalId, Module, ModuleDisplay, Ty};
 
@@ -100,8 +100,14 @@ impl fmt::Display for ModuleDisplay<'_, Function> {
     }
 }
 
+impl From<(&str, &SwcFunction, bool)> for Function {
+    fn from((name, function, declare): (&str, &SwcFunction, bool)) -> Self {
+        Function::new(name, declare, Ty::from(&function.return_type))
+    }
+}
+
 impl From<(&str, &FnDecl)> for Function {
     fn from((name, decl): (&str, &FnDecl)) -> Self {
-        Function::new(name, decl.declare, Ty::from(&decl.function.return_type))
+        Function::from((name, &*decl.function, decl.declare))
     }
 }

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use jsc_ast::Program;
-use jsc_ast::swc::ast::{Ident, ModuleItem};
+use jsc_ast::swc::ast::{Ident, MemberExpr, ModuleItem};
 use jsc_ast::swc::visit::Visit;
 use jsc_symbol_table::{Symbol, SymbolId, SymbolTable};
 
@@ -114,6 +114,14 @@ impl<'a> IrBuilder<'a> {
     pub(crate) fn create_tmp_local(&mut self, ctx: &mut FnCtx, ty: Ty) -> LocalId {
         let name = ctx.get_next_tmp();
         self.create_local(ctx, name, ty)
+    }
+
+    pub(crate) fn resolve_member_callee(&self, member: &MemberExpr) -> Option<SymbolId> {
+        let root_ident = jsc_ast::utils::root_ident(member)?;
+        let root = self.symbol_table.symbol_for_ident(root_ident)?.id();
+        let mut path = Vec::new();
+        jsc_ast::utils::collect_member_path(member, &mut path);
+        self.symbol_table.resolve_member_path(root, &path[1..])
     }
 
     /// Emit a call to a prelude function.

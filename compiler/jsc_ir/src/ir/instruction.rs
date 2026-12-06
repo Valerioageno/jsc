@@ -143,6 +143,7 @@ impl fmt::Display for ModuleDisplay<'_, Instruction> {
                     Operand::Value(val) => val.to_string(),
                     Operand::Str(val) => val.clone(),
                     Operand::Bool(val) => val.to_string(),
+                    Operand::Func(id) => self.module().functions()[*id].name().to_string(),
                     Operand::Void => "void".to_string(),
                 };
 

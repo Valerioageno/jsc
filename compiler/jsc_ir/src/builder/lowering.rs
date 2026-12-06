@@ -1,13 +1,15 @@
 use jsc_abi::JSValue;
 use jsc_ast::swc::ast::{
-    AssignExpr, AssignOp, BinExpr, BlockStmt, CallExpr, Decl, Expr, ExprStmt, FunctionBody, Ident,
-    IfStmt, Lit, ObjectLit, PropName, PropOrSpread, ReturnStmt, Stmt, UnaryExpr, UnaryOp, VarDecl,
+    AssignExpr, AssignOp, BinExpr, BlockStmt, CallExpr, Decl, Expr, ExprStmt, Function,
+    FunctionBody, Ident, IfStmt, Lit, ObjectLit, PropName, PropOrSpread, ReturnStmt, Stmt,
+    UnaryExpr, UnaryOp, VarDecl,
 };
 use jsc_ast::swc::visit::Visit;
-use jsc_symbol_table::ScopeKind;
+use jsc_symbol_table::{ScopeKind, SymbolId};
 
 use crate::{
-    BlockId, Instruction, IrBuilder, OpType, Operand, PreludeFn, Terminator, Ty, UnaryOpType,
+    BlockId, FuncId, Instruction, IrBuilder, OpType, Operand, PreludeFn, Terminator, Ty,
+    UnaryOpType,
 };
 
 use super::fn_ctx::FnCtx;
@@ -56,11 +58,11 @@ impl IrBuilder<'_> {
     pub(crate) fn lower_call(&mut self, ctx: &mut FnCtx, call: &CallExpr) -> Option<Instruction> {
         let callee_symbol_id = match call.callee.as_expr()?.as_ref() {
             Expr::Ident(ident) => self.symbol_table.symbol_for_ident(ident)?.id(),
-            Expr::Member(member) => {
+            Expr::Member(member) => self.resolve_member_callee(member).or_else(|| {
                 let mut path = Vec::new();
-                jsc_ast::utils::collect_member_path(member, &mut path); // same helper the analyzer uses
-                self.symbol_table.resolve_path(&path)?
-            }
+                jsc_ast::utils::collect_member_path(member, &mut path);
+                self.symbol_table.resolve_path(&path)
+            })?,
             _ => return None,
         };
 
@@ -269,7 +271,7 @@ impl IrBuilder<'_> {
             },
             Expr::Bin(bin_expr) => self.lower_bin_expr(ctx, bin_expr),
             Expr::Paren(p) => self.lower_expr(ctx, &p.expr),
-            Expr::Object(obj) => self.lower_object(ctx, obj),
+            Expr::Object(obj) => self.lower_object(ctx, obj, None),
             Expr::Assign(assign_expr) => self.lower_assign(ctx, assign_expr),
             Expr::Unary(unary_expr) => self.lower_unary_expr(ctx, unary_expr),
             Expr::Call(call_expr) => {
@@ -354,7 +356,75 @@ impl IrBuilder<'_> {
         LoweredExpr::Value(Operand::Local(destination), Ty::JsValue)
     }
 
-    pub(crate) fn lower_object(&mut self, ctx: &mut FnCtx, obj: &ObjectLit) -> LoweredExpr {
+    pub(crate) fn lower_function(
+        &mut self,
+        name: &str,
+        function: &Function,
+        declare: bool,
+        symbol_id: SymbolId,
+    ) -> FuncId {
+        let func = self.create_function((name, function, declare).into());
+        self.functions.insert(symbol_id, func);
+
+        let block = self.create_block(func, "entry");
+        let mut ctx = FnCtx::new(func, block);
+
+        // Params are `local` in the IR
+        for param in &function.params {
+            let Some(ident) = param.pat.as_ident() else {
+                continue;
+            };
+            let name = ident.id.sym.to_string();
+            let ty = Ty::from(&ident.type_ann);
+
+            let local = self.create_local(&ctx, name, ty);
+
+            self.ir
+                .current_module_mut()
+                .function_mut(func)
+                .add_parameter(local);
+
+            if let Some(sym) = self.symbol_table.symbol_for_ident(&ident.id) {
+                ctx.register_local(sym.id(), local);
+            }
+        }
+
+        if declare {
+            return func;
+        };
+
+        if let Some(body) = &function.body {
+            self.lower_fn_body(&mut ctx, body);
+        }
+
+        if self
+            .ir
+            .current_module_mut()
+            .block(block)
+            .terminator()
+            .is_none()
+        {
+            match Ty::from(&function.return_type) {
+                Ty::Void => self.terminate(&ctx, Terminator::void()),
+                _ => self.terminate(
+                    &ctx,
+                    Terminator::Return {
+                        op: Operand::Value(JSValue::UNDEFINED),
+                    },
+                ),
+            }
+        }
+
+        func
+    }
+
+    pub(crate) fn lower_object(
+        &mut self,
+        ctx: &mut FnCtx,
+        obj: &ObjectLit,
+        // In case of nested objects
+        owner: Option<SymbolId>,
+    ) -> LoweredExpr {
         let proto = self
             .call_prelude(ctx, PreludeFn::GetGlobalProto, vec![])
             .expect("gc_get_global_object_proto returns a value");
@@ -366,6 +436,30 @@ impl IrBuilder<'_> {
             let Some((key, value)) = as_key_value(prop) else {
                 continue;
             };
+
+            if let Expr::Fn(fn_expr) = value {
+                let Some(property) =
+                    owner.and_then(|owner| self.symbol_table.child_symbol(owner, &key))
+                else {
+                    continue;
+                };
+
+                // NOTE: At the current stage, we don't support `this`, hence every function call is
+                // automatically lowered to a simple fn call
+                let func = self.lower_function(&key, &fn_expr.function, false, property);
+
+                // NOTE: Even if not used, the function pointer is already allocated to the object prop
+                self.call_prelude(
+                    ctx,
+                    PreludeFn::SetObjectField,
+                    vec![
+                        Operand::Local(object),
+                        Operand::Str(key),
+                        Operand::Func(func),
+                    ],
+                );
+                continue;
+            }
 
             let value = match self.lower_expr(ctx, value) {
                 LoweredExpr::Const(n) => Operand::Value(n),
