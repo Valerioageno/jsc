@@ -2,6 +2,7 @@
   "include": [
     "harness/assert-notsamevalue-zeros.js",
     "harness/assert-notsamevalue-objects.js",
-	"harness/assert-samevalue-nan.js"
+	"harness/assert-samevalue-nan.js",
+    "harness/assert-true.js"
   ]
 }
