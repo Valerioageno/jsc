@@ -22,9 +22,9 @@ fn it_declare_a_strict_equal_expr() {
           %bitcast = bitcast double %arg to i64
           %icmp_eq = icmp eq i64 %bitcast, 4621819117588971520
           %or = or i1 %fcmp_oeq, %icmp_eq
-          %select = select i1 %or, double 0x7FFA000000000000, double 0x7FFB000000000000
+          %select = select i1 %or, double 0x7FFB000000000000, double 0x7FFC000000000000
           call void @log(double %select)
-          ret double 0x7FF8000000000000
+          ret double 0x7FF9000000000000
         }
 
         define void @main() {
@@ -56,7 +56,7 @@ fn it_declare_a_division_expr() {
         entry:
           %fdiv = fdiv double %arg, 2.000000e+00
           call void @log(double %fdiv)
-          ret double 0x7FF8000000000000
+          ret double 0x7FF9000000000000
         }
 
         define void @main() {
@@ -90,9 +90,9 @@ fn it_declare_a_strict_not_equal_expr() {
           %bitcast = bitcast double %arg to i64
           %icmp_eq = icmp eq i64 %bitcast, 4621819117588971520
           %or = or i1 %fcmp_oeq, %icmp_eq
-          %select = select i1 %or, double 0x7FFB000000000000, double 0x7FFA000000000000
+          %select = select i1 %or, double 0x7FFC000000000000, double 0x7FFB000000000000
           call void @log(double %select)
-          ret double 0x7FF8000000000000
+          ret double 0x7FF9000000000000
         }
 
         define void @main() {
@@ -123,18 +123,18 @@ fn it_declare_a_logical_and_expr() {
         define double @printAnd(double %arg) {
         entry:
           %bitcast = bitcast double %arg to i64
-          %icmp_eq = icmp eq i64 %bitcast, 9221683186994511872
+          %icmp_eq = icmp eq i64 %bitcast, 9221964661971222528
           %fcmp_one = fcmp one double %arg, 0.000000e+00
           %or = or i1 %icmp_eq, %fcmp_one
-          %select = select i1 %or, double 0x7FFB000000000000, double %arg
+          %select = select i1 %or, double 0x7FFC000000000000, double %arg
           call void @log(double %select)
 
-          ret double 0x7FF8000000000000
+          ret double 0x7FF9000000000000
         }
 
         define void @main() {
         entry:
-          %0 = call double @printAnd(double 0x7FFA000000000000)
+          %0 = call double @printAnd(double 0x7FFB000000000000)
           ret void
         }
         "#,
@@ -160,18 +160,18 @@ fn it_declare_a_logical_or_expr() {
         define double @printAnd(double %arg) {
         entry:
           %bitcast = bitcast double %arg to i64
-          %icmp_eq = icmp eq i64 %bitcast, 9221683186994511872
+          %icmp_eq = icmp eq i64 %bitcast, 9221964661971222528
           %fcmp_one = fcmp one double %arg, 0.000000e+00
           %or = or i1 %icmp_eq, %fcmp_one
-          %select = select i1 %or, double %arg, double 0x7FFB000000000000
+          %select = select i1 %or, double %arg, double 0x7FFC000000000000
           call void @log(double %select)
 
-          ret double 0x7FF8000000000000
+          ret double 0x7FF9000000000000
         }
 
         define void @main() {
         entry:
-          %0 = call double @printAnd(double 0x7FFA000000000000)
+          %0 = call double @printAnd(double 0x7FFB000000000000)
           ret void
         }
         "#,

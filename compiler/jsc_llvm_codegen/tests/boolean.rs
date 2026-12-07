@@ -12,8 +12,8 @@ fn it_creates_global_booleans() {
         myFunction(x, y)
         "#,
         r#"
-        @x = global double 0x7FFA000000000000
-        @y = global double 0x7FFB000000000000
+        @x = global double 0x7FFB000000000000
+        @y = global double 0x7FFC000000000000
 
         declare void @myFunction(double, double)
         

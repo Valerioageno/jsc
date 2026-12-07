@@ -5,6 +5,8 @@ use jsc_symbol_table::{ScopeKind, SymbolKind};
 use crate::static_analyzer::StaticAnalyzer;
 use jsc_ast::utils::collect_member_path;
 
+const GLOBAL_IDENTS: [&str; 1] = ["NaN"];
+
 impl<'a> Visit for StaticAnalyzer<'a> {
     fn visit_module(&mut self, node: &jsc_ast::swc::ast::Module) {
         let filename = self.source_map.span_to_filename(node.span).to_string();
@@ -204,6 +206,9 @@ impl<'a> Visit for StaticAnalyzer<'a> {
     }
 
     fn visit_ident(&mut self, node: &jsc_ast::swc::ast::Ident) {
+        if GLOBAL_IDENTS.contains(&&*node.sym) {
+            return;
+        }
         if self
             .symbol_table
             .add_reference(node.sym.to_string())

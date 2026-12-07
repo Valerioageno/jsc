@@ -26,6 +26,31 @@ fn it_builds_a_basic_program() {
 }
 
 #[test]
+fn it_reference_nan() {
+    utils::assert_js_ir(
+        r#"
+        declare function myFunction(a: any): void;
+
+        const x = NaN;
+
+        myFunction(x)
+        "#,
+        r#"
+        module program
+
+        global x: jsvalue = NaN
+
+        declare function myFunction(a: jsvalue): void
+
+        define function main(): void
+          block entry:
+            call function myFunction(global x): void
+            return void
+        "#,
+    );
+}
+
+#[test]
 fn it_ignores_not_referenced_globals() {
     utils::assert_js_ir(
         r#"

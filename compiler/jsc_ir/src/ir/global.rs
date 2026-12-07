@@ -19,7 +19,10 @@ impl fmt::Display for GlobalInit {
                 JSValue::UNDEFINED => write!(f, "undefined"),
                 JSValue::TRUE => write!(f, "true"),
                 JSValue::FALSE => write!(f, "false"),
-                _ => write!(f, "{:?}", val.as_f64()),
+                JSValue::NAN => write!(f, "NaN"),
+                _ => {
+                    write!(f, "{:?}", val.as_f64())
+                }
             },
         }
     }

@@ -6,15 +6,19 @@ pub const TAG_MASK: u64 = 0xFFFF_0000_0000_0000;
 // lower 48 bits = pointer address
 pub const PTR_MASK: u64 = 0x0000_FFFF_FFFF_FFFF;
 
-pub const TAG_UNDEFINED: u64 = 0x7FF8_0000_0000_0000;
-pub const TAG_NULL: u64 = 0x7FF9_0000_0000_0000;
-pub const TAG_TRUE: u64 = 0x7FFA_0000_0000_0000;
-pub const TAG_FALSE: u64 = 0x7FFB_0000_0000_0000;
-pub const TAG_PTR: u64 = 0x7FFC_0000_0000_0000;
+pub const TAG_NAN: u64 = 0x7FF8_0000_0000_0000;
+pub const TAG_UNDEFINED: u64 = 0x7FF9_0000_0000_0000;
+pub const TAG_NULL: u64 = 0x7FFA_0000_0000_0000;
+pub const TAG_TRUE: u64 = 0x7FFB_0000_0000_0000;
+pub const TAG_FALSE: u64 = 0x7FFC_0000_0000_0000;
+pub const TAG_PTR: u64 = 0x7FFD_0000_0000_0000;
+
+pub const TAG_POSITIVE_INFINITY: u64 = 0x7FF0_0000_0000_0000;
+pub const TAG_NEGATIVE_INFINITY: u64 = 0xFFF0_0000_0000_0000;
 
 /// JsValue is the NanBoxed representation of any* JS value (number, object, boolean, undefined, etc).
 ///
-/// Data is stored into a 64-bit floating point (IEEE-754) and according to the bite mask it can
+/// Data is stored into a 64-bit floating point (IEEE-754 double) and according to the bit mask it can
 /// represent different JS types.
 ///
 /// The value gets translated into LLVM code as `double`.
@@ -35,6 +39,9 @@ impl JSValue {
     pub const NULL: Self = Self(TAG_NULL);
     pub const TRUE: Self = Self(TAG_TRUE);
     pub const FALSE: Self = Self(TAG_FALSE);
+    pub const POSITIVE_INFINITY: Self = Self(TAG_POSITIVE_INFINITY);
+    pub const NEGATIVE_INFINITY: Self = Self(TAG_NEGATIVE_INFINITY);
+    pub const NAN: Self = Self(TAG_NAN);
 
     pub const fn from_bits(bits: u64) -> Self {
         Self(bits)
@@ -48,8 +55,9 @@ impl JSValue {
     pub const fn as_f64(self) -> f64 {
         f64::from_bits(self.0)
     }
+
     pub fn is_number(&self) -> bool {
-        self.0 >> 63 == 1 || (self.0 & TAG_MASK) < TAG_UNDEFINED
+        self.0 >> 63 == 1 || (self.0 & TAG_MASK) <= TAG_NAN
     }
     pub fn is_undefined(&self) -> bool {
         self.0 == TAG_UNDEFINED

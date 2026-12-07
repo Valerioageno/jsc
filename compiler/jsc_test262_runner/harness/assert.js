@@ -18,3 +18,11 @@ assert.notSameValue = function (actual, expected) {
 
   process.exit(1);
 };
+
+assert.sameValue = function (actual, expected) {
+  if (assert._isSameValue(actual, expected)) {
+    return;
+  }
+
+  process.exit(1);
+};

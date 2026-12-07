@@ -18,7 +18,7 @@ fn it_returns_undefined_from_a_function_without_return() {
         define double @functionWithoutReturn() {
         entry:
           call void @printNumber(double 1.000000e+01)
-          ret double 0x7FF8000000000000
+          ret double 0x7FF9000000000000
         }
 
         define void @main() {
@@ -88,7 +88,7 @@ fn it_calls_an_object_function_directly() {
         entry:
           %0 = call double @gc_get_global_object_proto()
           %1 = call double @gc_alloc_object(double %0)
-          %or = or i64 ptrtoint (ptr @"x$myFn" to i64), 9222246136947933184
+          %or = or i64 ptrtoint (ptr @"x$myFn" to i64), 9222527611924643840
           %bitcast = bitcast i64 %or to double
           %2 = call double @gc_add_key_value_to_obj(double %1, ptr @str, double %bitcast)
           store double %1, ptr @x, align 8
@@ -98,7 +98,7 @@ fn it_calls_an_object_function_directly() {
 
         define double @"x$myFn"() {
         entry:
-          ret double 0x7FF8000000000000
+          ret double 0x7FF9000000000000
         }
         "#,
     );

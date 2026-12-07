@@ -308,6 +308,7 @@ impl IrBuilder<'_> {
                 );
                 LoweredExpr::Value(Operand::Local(destination), Ty::JsValue)
             }
+            Expr::Ident(ident) if &*ident.sym == "NaN" => LoweredExpr::Const(JSValue::NAN),
             Expr::Ident(ident) => self
                 .resolve_ident(ctx, ident)
                 .map_or(LoweredExpr::Unsupported, |op| {
