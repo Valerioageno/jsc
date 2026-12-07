@@ -75,6 +75,8 @@ pub struct Compiler {
     codegen: CodegenArgs,
     /// Print debug info
     debug: bool,
+    /// Disable static analyzer warnings
+    no_warnings: bool,
 }
 
 impl Compiler {
@@ -114,6 +116,7 @@ impl Compiler {
             source,
             codegen: config.codegen.clone(),
             debug: config.debug,
+            no_warnings: config.no_warnings,
         }
     }
 
@@ -134,6 +137,8 @@ impl Compiler {
             source,
             codegen,
             debug: false,
+            // Warnings are turned off in testgs
+            no_warnings: true,
         }
     }
 
@@ -158,8 +163,12 @@ impl Compiler {
 
         match self.codegen.pipeline {
             CodegenPipeline::V1 => {
-                let StaticAnalysisArtifacts { symbol_table } =
-                    StaticAnalyzer::new(&program, source_map.clone(), &handler).analyze()?;
+                let mut analyzer = StaticAnalyzer::new(&program, source_map.clone(), &handler);
+
+                if self.no_warnings {
+                    analyzer = analyzer.with_warnings_disabled();
+                }
+                let StaticAnalysisArtifacts { symbol_table } = analyzer.analyze()?;
 
                 if self.debug {
                     let _ = &symbol_table.dump();

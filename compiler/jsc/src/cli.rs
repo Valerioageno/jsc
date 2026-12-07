@@ -115,6 +115,9 @@ pub struct CompileArgs {
     /// Print IR results on std output
     #[arg(short = 'D', long)]
     pub debug: bool,
+    /// Disable static analyzer warnings
+    #[arg(long)]
+    pub no_warnings: bool,
 }
 
 /// Custom parser for `-C` options

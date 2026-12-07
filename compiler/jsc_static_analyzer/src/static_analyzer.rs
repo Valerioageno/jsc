@@ -12,6 +12,7 @@ pub struct StaticAnalyzer<'a> {
     handler: &'a Handler,
     pub(crate) symbol_table: SymbolTable,
     has_error: bool,
+    warnings_enabled: bool,
 }
 
 pub struct StaticAnalysisArtifacts {
@@ -31,6 +32,7 @@ impl<'a> StaticAnalyzer<'a> {
             handler,
             symbol_table: SymbolTable::new(),
             has_error: false,
+            warnings_enabled: false,
         }
     }
 
@@ -63,6 +65,11 @@ impl<'a> StaticAnalyzer<'a> {
         })
     }
 
+    pub fn with_warnings_disabled(mut self) -> Self {
+        self.warnings_enabled = false;
+        self
+    }
+
     /// Emit an error on the console
     pub(crate) fn error(&mut self, span: Span, msg: &str) {
         self.has_error = true;
@@ -71,6 +78,9 @@ impl<'a> StaticAnalyzer<'a> {
 
     /// Emit a warning on the console
     pub(crate) fn warn(&self, span: Span, msg: &str) {
+        if !self.warnings_enabled {
+            return;
+        }
         self.handler.struct_span_warn(span, msg).emit();
     }
 }
