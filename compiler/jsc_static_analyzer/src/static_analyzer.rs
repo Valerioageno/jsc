@@ -32,7 +32,7 @@ impl<'a> StaticAnalyzer<'a> {
             handler,
             symbol_table: SymbolTable::new(),
             has_error: false,
-            warnings_enabled: false,
+            warnings_enabled: true,
         }
     }
 
