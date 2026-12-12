@@ -1,4 +1,4 @@
-use jsc_os::memory;
+use jsc_os::memory::{self, ReserveError};
 
 const PAGE_SIZE: usize = 4096;
 
@@ -7,6 +7,13 @@ pub enum AllocError {
     NoMemoryLeft,
     FailedToGetNewPage,
     FailedToFindFit,
+    FailedToReserveMemory,
+}
+
+impl From<ReserveError> for AllocError {
+    fn from(_: ReserveError) -> Self {
+        AllocError::FailedToReserveMemory
+    }
 }
 
 #[derive(Debug)]
@@ -37,7 +44,7 @@ pub struct FreeList {
 }
 
 impl FreeList {
-    pub fn try_new() -> Result<Self, memory::ReserveError> {
+    pub fn try_new() -> Result<Self, AllocError> {
         let (ptr, size) = memory::reserve(PAGE_SIZE)?;
 
         unsafe {
@@ -61,7 +68,17 @@ impl FreeList {
     }
 
     /// Allocate memory on the heap. If no enough space is left, grow the heap
-    pub fn alloc(&mut self, size: usize) -> Result<*mut u8, AllocError> {
+    pub fn alloc<T>(&mut self) -> Result<*mut T, AllocError> {
+        const {
+            assert!(core::mem::align_of::<T>() <= 8);
+            assert!(core::mem::size_of::<T>().is_multiple_of(8));
+        }
+
+        self.alloc_unchecked(core::mem::size_of::<T>())
+            .map(|ptr| ptr as *mut T)
+    }
+
+    pub fn alloc_unchecked(&mut self, size: usize) -> Result<*mut u8, AllocError> {
         if let Some(ptr) = self.find_fit(self.head, size, true) {
             return Ok(ptr);
         }
@@ -153,6 +170,13 @@ impl FreeList {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[repr(C)]
+    struct Bytes64([u64; 8]);
+
+    #[repr(C)]
+    struct PageSized([u64; PAGE_SIZE / 8]);
+
     const FIRST_PAGE_SIZE: usize =
         PAGE_SIZE - core::mem::size_of::<Page>() - core::mem::size_of::<MemoryBlock>();
 
@@ -171,7 +195,7 @@ mod tests {
     #[test]
     fn alloc_returns_non_null() {
         let mut free_list = FreeList::try_new().expect("Failed to create FreeList");
-        let ptr = free_list.alloc(64).expect("Allocation failed");
+        let ptr = free_list.alloc::<Bytes64>().expect("Allocation failed");
 
         assert!(!ptr.is_null());
     }
@@ -182,7 +206,7 @@ mod tests {
 
         let mut free_list = FreeList::try_new().expect("Failed to create FreeList");
 
-        let _ = free_list.alloc(REQUESTED_SIZE).expect("Allocation failed");
+        let _ = free_list.alloc::<Bytes64>().expect("Allocation failed");
 
         let new_block_size = REQUESTED_SIZE + core::mem::size_of::<MemoryBlock>();
 
@@ -198,7 +222,7 @@ mod tests {
         let new_block_size = core::mem::size_of::<MemoryBlock>() + REQUESTED_SIZE;
 
         let original_head = free_list.head as usize;
-        let _ = free_list.alloc(REQUESTED_SIZE).expect("Allocation failed");
+        let _ = free_list.alloc::<Bytes64>().expect("Allocation failed");
 
         // head should have moved past the header + the allocated size
         assert_eq!(free_list.head as usize, original_head + new_block_size);
@@ -210,13 +234,15 @@ mod tests {
         let initial_size = free_list.size;
 
         loop {
-            if free_list.alloc(PAGE_SIZE).is_err() {
+            if free_list.alloc::<PageSized>().is_err() {
                 break;
             }
         }
 
         // Now request something that forces a grow
-        let _ = free_list.alloc(64).expect("Allocation after grow failed");
+        let _ = free_list
+            .alloc::<Bytes64>()
+            .expect("Allocation after grow failed");
 
         assert!(free_list.size > initial_size);
     }
