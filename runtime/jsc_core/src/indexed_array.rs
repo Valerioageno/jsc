@@ -10,6 +10,7 @@ pub struct IndexedArray<T: Trace + Copy> {
     /// The number of elements currently held in the array
     len: usize,
     /// The max capacity of the array regardless the number of allocated items
+    /// The capacity is always a power of 2
     capacity: usize,
 }
 
@@ -69,6 +70,57 @@ impl<T: Trace + Copy> IndexedArray<T> {
         };
 
         Some(unsafe { *self.ptr.add(index) })
+    }
+
+    pub fn set(&mut self, index: usize, value: T) -> bool {
+        if index > self.len {
+            return false;
+        };
+
+        unsafe {
+            self.ptr.add(index).write(value);
+        }
+
+        true
+    }
+
+    pub fn push(&mut self, gc: &mut Gc, value: T) -> GcResult<()> {
+        if self.len == self.capacity {
+            self.grow(gc, value)?;
+        }
+
+        unsafe {
+            self.ptr.add(self.len).write(value);
+        }
+
+        self.len += 1;
+
+        Ok(())
+    }
+
+    fn grow(&mut self, gc: &mut Gc, padding: T) -> GcResult<()> {
+        let new_capacity = if self.capacity == 0 {
+            4
+        } else {
+            self.capacity * 2
+        };
+
+        let old_ptr = self.ptr;
+        let old_len = self.len;
+
+        let new_ptr = gc.alloc_array_with(new_capacity, |index| {
+            if index < old_len {
+                // Fill the new memory region with the old payload
+                unsafe { *old_ptr.add(index) }
+            } else {
+                padding
+            }
+        })?;
+
+        self.ptr = new_ptr;
+        self.capacity = new_capacity;
+
+        Ok(())
     }
 }
 
@@ -135,5 +187,47 @@ mod tests {
         let a = array.get(2);
 
         assert!(a.is_some_and(|value| value == 'a' as u16))
+    }
+
+    #[test]
+    fn it_replaces_a_key() {
+        let mut gc = Gc::try_new().expect("Failed to create GC");
+
+        let mut array: IndexedArray<u16> =
+            IndexedArray::from_slice(&mut gc, &['c' as u16, 'i' as u16, 'a' as u16, 'o' as u16])
+                .expect("Failed to create array");
+
+        let a = array.get(2);
+
+        assert!(a.is_some_and(|value| value == 'a' as u16));
+
+        array.set(2, 'o' as u16);
+        let o = array.get(2);
+
+        assert!(o.is_some_and(|value| value == 'o' as u16));
+    }
+
+    #[test]
+    fn it_pushes_a_key_and_grows_the_array() {
+        let mut gc = Gc::try_new().expect("Failed to create GC");
+
+        let mut array: IndexedArray<u16> =
+            IndexedArray::with_capacity(&mut gc, 8, 0).expect("Failed to create array");
+
+        let old_capacity = array.capacity();
+
+        _ = array.push(&mut gc, 1);
+
+        let new_capacity = array.capacity();
+
+        assert_eq!(old_capacity * 2, new_capacity);
+        assert!(array.get(8).is_some_and(|val| val == 1));
+
+        _ = array.push(&mut gc, 2);
+
+        assert!(array.get(9).is_some_and(|val| val == 2));
+
+        // Here the array hasn't grown
+        assert_eq!(new_capacity, array.capacity());
     }
 }
