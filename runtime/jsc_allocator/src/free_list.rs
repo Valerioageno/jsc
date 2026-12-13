@@ -2,6 +2,12 @@ use jsc_os::memory::{self, ReserveError};
 
 const PAGE_SIZE: usize = 4096;
 
+const WORD: usize = 8;
+
+const fn assert_align<T>() {
+    assert!(core::mem::align_of::<T>() <= WORD);
+}
+
 #[derive(Debug)]
 pub enum AllocError {
     NoMemoryLeft,
@@ -33,6 +39,7 @@ struct Page {
 }
 
 /// Basic free-list (frist-fit) allocator
+#[derive(Debug)]
 pub struct FreeList {
     /// Pointer to the first available unallocated block
     /// (doesn't include previously deallocated blocks)
@@ -67,15 +74,17 @@ impl FreeList {
         }
     }
 
-    /// Allocate memory on the heap. If no enough space is left, grow the heap
     pub fn alloc<T>(&mut self) -> Result<*mut T, AllocError> {
-        const {
-            assert!(core::mem::align_of::<T>() <= 8);
-            assert!(core::mem::size_of::<T>().is_multiple_of(8));
-        }
+        const { assert_align::<T>() };
 
         self.alloc_unchecked(core::mem::size_of::<T>())
             .map(|ptr| ptr as *mut T)
+    }
+
+    pub fn alloc_array<T>(&mut self, len: usize) -> Result<*mut T, AllocError> {
+        const { assert_align::<T>() };
+        let bytes = (core::mem::size_of::<T>() * len).div_ceil(WORD) * WORD;
+        self.alloc_unchecked(bytes).map(|ptr| ptr as *mut T)
     }
 
     pub fn alloc_unchecked(&mut self, size: usize) -> Result<*mut u8, AllocError> {
