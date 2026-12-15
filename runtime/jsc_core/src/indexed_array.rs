@@ -4,6 +4,7 @@ use core::slice;
 use jsc_gc::gc_v2::{Gc, GcResult};
 use jsc_gc::trace::Trace;
 
+#[derive(Clone, Copy)]
 pub struct IndexedArray<T: Trace + Copy> {
     /// The first element's address
     ptr: *mut T,
@@ -23,7 +24,17 @@ impl<T: Trace + Copy> IndexedArray<T> {
         }
     }
 
-    pub fn with_capacity(gc: &mut Gc, len: usize, fill: T) -> GcResult<Self> {
+    pub fn with_capacity(gc: &mut Gc, capacity: usize, padding: T) -> GcResult<Self> {
+        let ptr = gc.alloc_array_with::<T>(capacity, |_| padding)?;
+
+        Ok(Self {
+            ptr,
+            len: 0,
+            capacity,
+        })
+    }
+
+    pub fn with_len(gc: &mut Gc, len: usize, fill: T) -> GcResult<Self> {
         let ptr = gc.alloc_array_with::<T>(len, |_| fill)?;
 
         Ok(Self {
@@ -151,14 +162,29 @@ mod tests {
     }
 
     #[test]
-    fn it_creates_an_array_with_capacity() {
+    fn it_creates_an_array_with_a_given_length() {
         let mut gc = Gc::try_new().expect("Failed to create GC");
         let array: IndexedArray<u16> =
-            IndexedArray::with_capacity(&mut gc, 8, 0).expect("Failed to create array");
+            IndexedArray::with_len(&mut gc, 8, 0).expect("Failed to create array");
 
         assert!(!array.is_empty());
         assert_eq!(array.len(), 8);
         assert!(!array.ptr.is_null());
+        assert_eq!(array.capacity(), 8)
+    }
+
+    #[test]
+    fn it_creates_an_empty_array_with_a_given_capacity() {
+        let mut gc = Gc::try_new().expect("Failed to create GC");
+        let mut array: IndexedArray<u16> =
+            IndexedArray::with_capacity(&mut gc, 8, 0).expect("Failed to create array");
+
+        assert!(array.is_empty());
+        assert_eq!(array.capacity(), 8);
+        assert_eq!(array.len(), 0);
+
+        let _ = array.push(&mut gc, 1);
+        assert_eq!(array.len(), 1);
         assert_eq!(array.capacity(), 8)
     }
 
@@ -212,7 +238,7 @@ mod tests {
         let mut gc = Gc::try_new().expect("Failed to create GC");
 
         let mut array: IndexedArray<u16> =
-            IndexedArray::with_capacity(&mut gc, 8, 0).expect("Failed to create array");
+            IndexedArray::with_len(&mut gc, 8, 0).expect("Failed to create array");
 
         let old_capacity = array.capacity();
 

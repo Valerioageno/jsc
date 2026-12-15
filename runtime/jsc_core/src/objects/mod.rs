@@ -1,1 +1,1 @@
-pub mod properties_table;
+pub mod js_object;

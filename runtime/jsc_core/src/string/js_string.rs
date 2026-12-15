@@ -7,11 +7,11 @@ use jsc_gc::internals::gc_header::GcKind;
 use jsc_gc::trace::Trace;
 
 use crate::indexed_array::IndexedArray;
+use crate::ordered_hash_table::MapKey;
 
 type Utf16 = u16;
 
-impl Trace for JsString {}
-
+#[derive(Clone, Copy)]
 pub struct JsString {
     /// Hashed representation of the units for string comparisons
     hash: u64,
@@ -41,5 +41,17 @@ impl JsString {
 
     pub fn is_empty(&self) -> bool {
         self.units.is_empty()
+    }
+}
+
+impl Trace for JsString {}
+
+impl MapKey for JsString {
+    fn hash_key(&self) -> u64 {
+        self.hash
+    }
+
+    fn same_key(&self, other: &Self) -> bool {
+        self.hash == other.hash
     }
 }
