@@ -1,0 +1,11 @@
+[package]
+name = "jsc_core"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+jsc_abi = { path = "../../compiler/jsc_abi" }
+jsc_gc = { path= "../jsc_gc" }
+jsc_allocator = { path = "../jsc_allocator" }
+
+fnv = "1.0.7"
